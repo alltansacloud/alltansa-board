@@ -1498,6 +1498,10 @@ textarea{resize:vertical;min-height:58px}
         <div class="fg"><label>Total nota de crédito</label><input id="ctNCTotal" type="text" readonly style="background:#F8F9FC;color:#C0391B;font-weight:700"></div>
       </div>
       <div class="fg" style="margin-top:8px"><label>Notas</label><input id="ctNCNotas" type="text" placeholder="Opcional..."></div>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:12px;color:var(--text);cursor:pointer">
+        <input type="checkbox" id="ctNCRefact" style="margin-top:2px">
+        <span><strong>Se va a refacturar</strong> — la nota anula la factura para volver a emitirla. <span style="color:var(--muted)">No reduce el valor del pedido; el monto queda "Por facturar" hasta capturar la factura nueva. Déjala sin marcar para error de precio, descuento o devolución (reduce el valor neto).</span></span>
+      </label>
       <input type="hidden" id="ctNCFactId"><input type="hidden" id="ctNCEditId">
       <div style="display:flex;gap:8px;margin-top:16px">
         <button id="ctNCBtnGuardar" onclick="guardarNotaCredito()" style="background:#C0391B;color:#fff;border:none;padding:9px 20px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer">Guardar nota de crédito</button>
@@ -2085,7 +2089,11 @@ function retIvaPedido(o){
 // factura": sin IVA ni retención (lo pactado tal cual — caso OVSA).
 function totalConIvaPedido(o){
   if(o&&o.sin_factura&&o.sin_factura.done)return ctValorPedido(o);
-  return _r2(ctValorPedido(o)*1.16-retIvaPedido(o));
+  // Neto de notas de crédito que ajustan el valor (dic 2026, caso A-2611-01):
+  // el valor original no se toca (coincide con la factura); la NC se resta aquí.
+  let ncAj=0;
+  try{ncAj=(o&&typeof ctAjusteNCConIva==='function')?ctAjusteNCConIva(o.folio||o.id):0;}catch(e){ncAj=0;}
+  return _r2(ctValorPedido(o)*1.16-retIvaPedido(o)-ncAj);
 }
 
 // Pedido liquidado = mismo criterio que ctVerificarCierreAutomatico: nada
@@ -9125,6 +9133,36 @@ function ctNetoFactura(f, campo) {
   return (parseFloat(f[campo]) || 0) - ctNotasDeFactura(f.id).reduce((s,n) => s + (parseFloat(n[campo]) || 0), 0);
 }
 
+// ── Valor neto del pedido (dic 2026, caso A-2611-01 SUPER CARBURACION) ──
+// Decisión de Alex: el valor ORIGINAL del pedido nunca se modifica (debe
+// coincidir con la factura emitida); las notas de crédito vigentes se restan
+// aparte para obtener el VALOR NETO, que es contra lo que se mide "Por
+// facturar". Así queda la trazabilidad completa pedido → factura → NC.
+// Excepción: una NC marcada "Se va a refacturar" (nc_refacturar = '1') anula
+// una factura para volver a emitirla — NO reduce el valor del pedido (si lo
+// hiciera, la refactura contaría doble). Esa NC deja el monto como pendiente
+// por facturar hasta que se capture la factura nueva.
+function ctNCRefacturar(n) { return String((n && n.nc_refacturar) || '') === '1'; }
+function ctNCQueAjustanValor(folio) {
+  return ctNotasCreditoDePedido(folio).filter(n => !ctNCRefacturar(n));
+}
+function ctAjusteNCSinIva(folio) {
+  return _r2(ctNCQueAjustanValor(folio).reduce((s,n) => s + (parseFloat(n.monto_sin_iva)||0), 0));
+}
+function ctAjusteNCConIva(folio) {
+  return _r2(ctNCQueAjustanValor(folio).reduce((s,n) => s + (parseFloat(n.monto_total)||0), 0));
+}
+// FUENTE ÚNICA — valor del pedido menos NC que ajustan valor (sin IVA).
+function ctValorNetoPedido(o) {
+  return Math.max(0, _r2(ctValorPedido(o) - ctAjusteNCSinIva(o.folio || o.id)));
+}
+// Texto chico "NC −$X · neto $Y" para debajo del valor del pedido ('' si no hay ajuste).
+function ctSubNetoNC(o) {
+  const aj = ctAjusteNCSinIva(o.folio || o.id);
+  if (aj <= 0.01) return '';
+  return '<div style="font-size:10px;color:#C0391B;margin-top:2px;white-space:nowrap" title="Valor original sin tocar (coincide con la factura). Las notas de crédito que ajustan el valor se restan aparte.">NC −'+ctFmt(aj)+' · neto '+ctFmt(ctValorNetoPedido(o))+'</div>';
+}
+
 function ctAbonosDePedido(folio) {
   return ctAbonos.filter(a => a.folio_pedido === folio);
 }
@@ -9213,9 +9251,10 @@ function ctSaldoCarteraReal(o) {
 function ctPorFacturar(o) {
   if (o.sin_factura && o.sin_factura.done) return 0;
   const folio = o.folio || o.id;
-  const valorPedido = ctValorPedido(o);
+  // Contra el valor NETO (valor − NC que ajustan valor) — dic 2026, caso A-2611-01.
+  const valorNeto = ctValorNetoPedido(o);
   const sinIvaFact = ctTotalSinIvaFacturado(folio);
-  return Math.max(0, valorPedido - sinIvaFact);
+  return Math.max(0, valorNeto - sinIvaFact);
 }
 
 // Facturado fiscal del mes — fuente única de verdad para "cuánto se facturó
@@ -9573,8 +9612,9 @@ function ctDiscrepancias(o) {
     if (facts.length && cobrado - totalFact > CT_TOL) out.push({nivel:'error', corto:'Cobrado de más '+ctFmt(cobrado - totalFact),
       detalle:'Se cobró '+ctFmt(cobrado)+' y lo facturado (neto, c/IVA) es '+ctFmt(totalFact)+'. Revisa si un abono está duplicado, capturado en el pedido equivocado, o si falta capturar una factura.'});
     // Facturado vs valor del pedido (sin IVA)
-    if (sinIvaFact - valor > CT_TOL) out.push({nivel:'error', corto:'Facturado de más '+ctFmt(sinIvaFact - valor),
-      detalle:'Lo facturado (neto, sin IVA) es '+ctFmt(sinIvaFact)+' y el pedido vale '+ctFmt(valor)+'. Si hubo cancelación parcial, emite una nota de crédito o cancela/sustituye la factura; si el pedido creció, ajusta su valor.'});
+    const valorNeto = ctValorNetoPedido(o);
+    if (sinIvaFact - valorNeto > CT_TOL) out.push({nivel:'error', corto:'Facturado de más '+ctFmt(sinIvaFact - valorNeto),
+      detalle:'Lo facturado (neto, sin IVA) es '+ctFmt(sinIvaFact)+' y el pedido vale '+ctFmt(valorNeto)+(valorNeto < valor - 0.01 ? ' (neto de notas de crédito; original '+ctFmt(valor)+')' : '')+'. Si hubo cancelación parcial, emite una nota de crédito o cancela/sustituye la factura; si el pedido creció, ajusta su valor.'});
     // Pedido "Sin factura" cobrado de más (base sin IVA)
     if (sinFact && !facts.length && cobrado - valor > CT_TOL) out.push({nivel:'error', corto:'Cobrado de más '+ctFmt(cobrado - valor),
       detalle:'Pedido marcado "Sin factura": vale '+ctFmt(valor)+' y se cobró '+ctFmt(cobrado)+'.'});
@@ -9765,12 +9805,13 @@ function renderContab() {
 
     const sinIvaFact = ctTotalSinIvaFacturado(folio);
     const porFacturar = ctPorFacturar(o);
-    const pctFact = valorPedido > 0 ? Math.round((sinIvaFact / valorPedido) * 100) : 0;
+    const valorNeto = ctValorNetoPedido(o); // % sobre el valor neto de NC (dic 2026)
+    const pctFact = valorNeto > 0 ? Math.round((sinIvaFact / valorNeto) * 100) : 0;
     // pctPend ya NO es el complemento de pctFact (100-pctFact) — se deriva
     // directo de porFacturar, que puede estar en $0 por el flag sin_factura
     // aunque pctFact (lo REALMENTE facturado) siga en 0%. Así el $ y el %
     // de esta columna siempre coinciden entre sí.
-    const pctPend = valorPedido > 0 ? Math.round((porFacturar / valorPedido) * 100) : 0;
+    const pctPend = valorNeto > 0 ? Math.round((porFacturar / valorNeto) * 100) : 0;
     const badgeSinFactura = (o.sin_factura && o.sin_factura.done)
       ? ' <span style="background:#F3E8FD;color:#6A1B9A;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:600" title="Marcado sin factura por '+(o.sin_factura.by||'')+' el '+fd(o.sin_factura.date)+'">📝 Sin factura</span>'
       : '';
@@ -9779,7 +9820,7 @@ function renderContab() {
     // facturas, % es sobre lo facturado (c/IVA); si no hay facturas pero sí
     // abonos, % es sobre el valor del pedido. Así el par Cobrado/Saldo
     // siempre suma 100%, igual que el par Facturado/Por facturar.
-    const baseCobro = facts.length > 0 ? totalFact : valorPedido;
+    const baseCobro = facts.length > 0 ? totalFact : valorNeto;
     const pctCobrado = baseCobro > 0 ? Math.min(100, Math.round((cobrado / baseCobro) * 100)) : 0;
     const pctSaldoCobro = Math.max(0, 100 - pctCobrado);
 
@@ -9787,7 +9828,7 @@ function renderContab() {
       '<td style="white-space:nowrap"><span style="font-weight:700;color:var(--navy);font-size:13px">'+folio+'</span></td>' +
       '<td style="font-size:13px">'+(o.client||'—')+'</td>' +
       '<td style="font-size:12px;color:var(--muted)">'+(o.num||'—')+'</td>' +
-      '<td style="font-size:13px;font-weight:600">'+ctFmt(valorPedido)+'<br><span style="font-size:10px;font-weight:400;color:var(--muted)">sin IVA</span></td>' +
+      '<td style="font-size:13px;font-weight:600">'+ctFmt(valorPedido)+'<br><span style="font-size:10px;font-weight:400;color:var(--muted)">sin IVA</span>'+ctSubNetoNC(o)+'</td>' +
       '<td style="font-size:12px;color:var(--muted)">'+numFacts+'</td>' +
       '<td style="font-size:13px">'+ctFmt(totalFact)+'<br><span style="font-size:10px;color:var(--muted)">'+pctFact+'% fact.</span></td>' +
       '<td style="font-size:13px;font-weight:700;color:'+(porFacturar>0?'#E37400':'#34A853')+'">'+ctFmt(porFacturar)+'<br><span style="font-size:10px;font-weight:400;color:var(--muted)">'+pctPend+'% pend.</span></td>' +
@@ -9843,11 +9884,12 @@ function ctRenderTotalesFiltrados(pedidos, filtMes) {
     labelMesCorto = new Date(anioSel, mesSel, 1).toLocaleDateString('es-MX',{month:'short',year:'numeric'});
   }
 
-  let sumValor = 0, sumFact = 0, sumPorFact = 0, sumCobrado = 0, sumSaldo = 0;
+  let sumValor = 0, sumFact = 0, sumPorFact = 0, sumCobrado = 0, sumSaldo = 0, sumNC = 0;
   let sumFactOtros = 0, nCancelSaldo = 0, sumCancelSaldo = 0;
   pedidos.forEach(o => {
     const folio = o.folio || o.id;
     sumValor   += ctValorPedido(o);
+    sumNC      += ctAjusteNCSinIva(folio); // NC que ajustan valor (dic 2026)
     sumPorFact += ctPorFacturar(o);
     // FIX (sep 2026, caso CLEVELAND): antes se sumaba ctSaldoEfectivo(o)
     // directo, de CUALQUIER pedido visible — incluso uno "Sin facturar" sin
@@ -9900,7 +9942,8 @@ function ctRenderTotalesFiltrados(pedidos, filtMes) {
   foot.innerHTML =
     '<tr style="background:#EEF1F7;border-top:2px solid var(--navy)">' +
       '<td colspan="3" style="padding:9px 12px;font-size:12px;font-weight:700;color:var(--navy);text-align:right;white-space:nowrap">'+etiqueta+'</td>' +
-      '<td style="padding:9px 12px;font-size:13px;font-weight:700;color:var(--navy);white-space:nowrap">'+ctFmt(sumValor)+'<br><span style="font-size:10px;font-weight:400;color:var(--muted)">sin IVA</span></td>' +
+      '<td style="padding:9px 12px;font-size:13px;font-weight:700;color:var(--navy);white-space:nowrap">'+ctFmt(sumValor)+'<br><span style="font-size:10px;font-weight:400;color:var(--muted)">sin IVA</span>'+
+        (sumNC > 0.01 ? '<div style="font-size:10px;font-weight:600;color:#C0391B;margin-top:2px" title="Notas de crédito que ajustan el valor de estos pedidos. Valor neto = base de Por facturar.">NC −'+ctFmt(sumNC)+' · neto '+ctFmt(sumValor - sumNC)+'</div>' : '')+'</td>' +
       '<td></td>' +
       '<td style="padding:9px 12px;font-size:13px;font-weight:700;color:var(--navy);white-space:nowrap">'+ctFmt(sumFact)+subFact+'</td>' +
       '<td style="padding:9px 12px;font-size:13px;font-weight:700;white-space:nowrap;color:'+(sumPorFact>0?'#E37400':'#34A853')+'">'+ctFmt(sumPorFact)+'</td>' +
@@ -10254,15 +10297,16 @@ function openCTModal(folio) {
   if (bannerDiscEl) bannerDiscEl.innerHTML = ctBannerDiscrepancias(o);
   const sinIvaFact2  = ctTotalSinIvaFacturado(folio2);
   const porFacturar2 = ctPorFacturar(o);
-  const pctFact2     = valorPedido > 0 ? Math.round((sinIvaFact2 / valorPedido) * 100) : 0;
+  const valorNeto2   = ctValorNetoPedido(o); // base de % neta de NC (dic 2026)
+  const pctFact2     = valorNeto2 > 0 ? Math.round((sinIvaFact2 / valorNeto2) * 100) : 0;
   // pctPendFact2 se deriva de porFacturar2 (respeta sin_factura), no del
   // complemento de pctFact2 — mismo criterio que en la tabla.
-  const pctPendFact2 = valorPedido > 0 ? Math.round((porFacturar2 / valorPedido) * 100) : 0;
+  const pctPendFact2 = valorNeto2 > 0 ? Math.round((porFacturar2 / valorNeto2) * 100) : 0;
   const saldoCobro2  = ctSaldoEfectivo(o);
   // Anticipo y Finiquito por separado
   const factsAnticipo2 = ctFacturasDePedido(folio2).filter(f => f.tipo_factura === 'Anticipo');
   const montoAnticipo2 = factsAnticipo2.reduce((s,f) => s+ctNetoFactura(f,'monto_total'), 0);
-  const pctAnticipo2   = valorPedido > 0 ? Math.round((factsAnticipo2.reduce((s,f)=>s+ctNetoFactura(f,'monto_sin_iva'),0)/valorPedido)*100) : 0;
+  const pctAnticipo2   = valorNeto2 > 0 ? Math.round((factsAnticipo2.reduce((s,f)=>s+ctNetoFactura(f,'monto_sin_iva'),0)/valorNeto2)*100) : 0;
   const anticStatLabel2 = montoAnticipo2 > 0 ? 'Recibido' : 'Pendiente';
   const factsFiniq2 = ctFacturasDePedido(folio2).filter(f => f.tipo_factura === 'Finiquito' || f.tipo_factura === 'Total');
   const montoFiniq2 = factsFiniq2.reduce((s,f) => s+ctNetoFactura(f,'monto_total'), 0);
@@ -10277,7 +10321,7 @@ function openCTModal(folio) {
     '<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:16px">' +
       '<div style="background:#F8F9FC;border-radius:8px;padding:9px 10px"><div style="font-size:9.5px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:3px">Valor pedido</div>' +
         '<div style="font-weight:700;color:var(--navy);font-size:14px;white-space:nowrap">'+ctFmt(valorPedido)+'</div>' +
-        '<div style="font-size:10px;color:var(--muted);margin-top:2px">sin IVA</div></div>' +
+        '<div style="font-size:10px;color:var(--muted);margin-top:2px">sin IVA</div>'+ctSubNetoNC(o)+'</div>' +
       '<div style="background:#F8F9FC;border-radius:8px;padding:9px 10px"><div style="font-size:9.5px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:3px">Anticipo fact.</div>' +
         '<div style="font-weight:700;color:var(--navy);font-size:14px;white-space:nowrap">'+ctFmt(montoAnticipo2)+'</div>' +
         '<div style="font-size:10px;margin-top:2px">'+pctAnticipo2+'% · <span style="color:'+anticStatColor2b+';font-weight:600">'+anticStatLabel2+'</span></div></div>' +
@@ -10370,6 +10414,9 @@ function ctRenderFactList() {
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
         '<div style="font-size:12px">'+(canc?'<s>':'')+'<strong style="color:#C0391B">'+ctLblCfdi(n)+'</strong>'+(canc?'</s>':'')+
           ' <span style="color:var(--muted)">· '+ctFmtFecha(n.fecha_factura)+' · '+(n.motivo_nc||'Nota de crédito')+'</span>' +
+          (ctNCRefacturar(n)
+            ? ' <span style="background:#FFF3E0;color:#E37400;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600" title="No reduce el valor del pedido: queda pendiente por facturar hasta la factura nueva">↻ Se refactura</span>'
+            : ' <span style="background:#FCE8E6;color:#C0391B;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:600" title="Reduce el valor neto del pedido (el valor original no se toca)">Ajusta valor del pedido</span>') +
           ' <strong style="color:'+(canc?'var(--muted)':'#C0391B')+'">−'+ctFmt(n.monto_total)+'</strong> <span style="font-size:10px;color:var(--muted)">c/IVA (−'+ctFmt(n.monto_sin_iva)+' sin IVA)</span></div>' +
         '<div style="display:flex;gap:6px">' +
           (canc
@@ -10488,7 +10535,7 @@ function ctRenderTimeline() {
   ctRegistrosDePedido(folio).forEach(f => {
     if (ctEsNC(f) && f.fecha_factura) {
       events.push({fecha: new Date(f.fecha_factura), tipo:'nc',
-        texto: 'Nota de crédito — '+ctLblCfdi(f)+' · '+(f.motivo_nc||'')+' · −'+ctFmt(f.monto_total)+(ctEsCancelada(f)?' (después cancelada)':'')});
+        texto: 'Nota de crédito — '+ctLblCfdi(f)+' · '+(f.motivo_nc||'')+' · −'+ctFmt(f.monto_total)+' · '+(ctNCRefacturar(f)?'se va a refacturar':'ajusta valor del pedido')+(ctEsCancelada(f)?' (después cancelada)':'')});
     }
     if (ctEsCancelada(f) && f.fecha_cancelacion) {
       events.push({fecha: new Date(f.fecha_cancelacion), tipo:'cancelada',
@@ -10781,12 +10828,13 @@ function openFormNotaCredito(factId, ncEdit) {
   document.getElementById('ctNCFactId').value = f.id;
   document.getElementById('ctNCEditId').value = n ? n.id : '';
   document.getElementById('ctFormNCTitle').textContent = (n ? 'Editar nota de crédito '+ctLblCfdi(n) : 'Nueva nota de crédito') + ' — sobre FAC-' + f.num_factura;
-  document.getElementById('ctNCHint').textContent = 'Factura: ' + ctFmt(f.monto_total) + ' c/IVA · disponible para acreditar: ' + ctFmt(ctNCDisponible(f, n ? n.id : '')) + ' c/IVA. La nota resta en el Facturado del mes en que la emites.';
+  document.getElementById('ctNCHint').textContent = 'Factura: ' + ctFmt(f.monto_total) + ' c/IVA · disponible para acreditar: ' + ctFmt(ctNCDisponible(f, n ? n.id : '')) + ' c/IVA. La nota resta en el Facturado del mes en que la emites y reduce el valor neto del pedido (el valor original no se toca).';
   document.getElementById('ctNCNum').value = n ? (n.num_factura||'') : '';
   document.getElementById('ctNCFecha').value = n ? ctFechaISO(n.fecha_factura) : new Date().toISOString().split('T')[0];
   document.getElementById('ctNCMotivo').value = n ? (n.motivo_nc || 'Otro') : 'Devolución / cancelación parcial';
   document.getElementById('ctNCMonto').value = n ? (n.monto_sin_iva||'') : '';
   document.getElementById('ctNCNotas').value = n ? (n.notas||'') : '';
+  document.getElementById('ctNCRefact').checked = !!(n && ctNCRefacturar(n));
   const retFact = parseFloat(f.ret_iva)||0;
   document.getElementById('ctNCRetWrap').style.display = (retFact > 0 || (n && (parseFloat(n.ret_iva)||0) > 0)) ? '' : 'none';
   ctNCCalc();
@@ -10870,6 +10918,7 @@ async function guardarNotaCredito() {
       fecha_vencimiento: '',
       factura_relacionada: f.id,
       motivo_nc: document.getElementById('ctNCMotivo').value,
+      nc_refacturar: document.getElementById('ctNCRefact').checked ? '1' : '',
       notas: document.getElementById('ctNCNotas').value.trim(),
       creado_por: CU.name || CU.area || ''
     };
@@ -10879,12 +10928,15 @@ async function guardarNotaCredito() {
     _ctOcultarFormsCfdi();
     ctRenderFactList();
     renderContab();
-    // Decisión de Alex: NO se toca el valor del pedido; solo se avisa.
+    // Dic 2026 (caso A-2611-01): el valor original del pedido NO se toca; la NC
+    // reduce el valor NETO automáticamente, salvo que se marque "Se va a refacturar".
     const pf = ctPorFacturar(ctOrderActivo);
-    if (pf > 0.01) {
-      showAlert('Nota de crédito guardada. Ojo: el facturado neto quedó ' + ctFmt(pf) + ' (sin IVA) por debajo del valor del pedido, así que el pedido vuelve a mostrar "Por facturar". Si la nota corresponde a una reducción del pedido (pieza cancelada, descuento), ajusta el valor del pedido en Administración.','⚠️');
+    if (data.nc_refacturar === '1' && pf > 0.01) {
+      showAlert('Nota de crédito guardada como "se va a refacturar": el pedido queda con ' + ctFmt(pf) + ' (sin IVA) por facturar hasta que captures la factura nueva con "+ Nueva factura".','⚠️');
+    } else if (pf > 0.01) {
+      showAlert('Nota de crédito guardada. Valor neto del pedido: ' + ctFmt(ctValorNetoPedido(ctOrderActivo)) + '. Aún quedan ' + ctFmt(pf) + ' (sin IVA) por facturar.','⚠️');
     } else {
-      showAlert('Nota de crédito guardada.','✅');
+      showAlert('Nota de crédito guardada. Valor neto del pedido: ' + ctFmt(ctValorNetoPedido(ctOrderActivo)) + ' — nada pendiente por facturar.','✅');
     }
     await ctVerificarCierreAutomatico(folio);
   } catch(e) { showAlert('Error de red.','❌'); }
@@ -11397,7 +11449,7 @@ async function revertirSinFactura(oid) {
 // Cada vez que se suba un index.html nuevo, hay que subir también un
 // version.json con la llave "index" actualizada (sin tocar la de
 // "cotizaciones" si no cambió). (Ver instrucciones_activas.md — regla crítica.)
-const APP_VERSION = '2026-11-19-1200';
+const APP_VERSION = '2026-12-15-1800';
 
 let _versionCheckTimer = null;
 
