@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   var CHAT_ACTIVO = true;
-  var CHAT_VERSION = '2026-12-16-1700';
+  var CHAT_VERSION = '2026-12-16-1800';
   var POLL_MS = 120000;           // resumen (campana + contadores) cada 2 min
   var MAX_TEXTO = 2000;
 
@@ -23,6 +23,7 @@
   // ── Estado ────────────────────────────────────────────
   var S = {
     porFolio: {}, menciones: [], usuarios: [], areas: [],
+    alertasMias: [], alertasTodas: [], esDireccion: false, diasRojo: 5,
     hilo: null, folio: null, filtro: 'todo', enviando: false,
     ac: { abierto: false, items: [], idx: 0, inicio: -1 },
     act: { dias: 7, tipo: 'todo', area: '', q: '', datos: null },
@@ -51,6 +52,11 @@
     if (conHora !== false) s += ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     return s;
   }
+  function diasAbierta(ts) {
+    var d = Math.floor((Date.now() - ts) / 864e5);
+    var txt = d === 0 ? 'abierta hoy' : d + ' día' + (d === 1 ? '' : 's');
+    return (Date.now() - ts) > S.diasRojo * 864e5 ? '<b style="color:#fff;background:#C0391B;border-radius:6px;padding:0 5px">⚠ ' + txt + '</b>' : txt;
+  }
   function hace(ts) {
     var m = Math.round((Date.now() - ts) / 60000);
     if (m < 1) return 'ahora'; if (m < 60) return 'hace ' + m + ' min';
@@ -76,6 +82,16 @@
     for (var i = 0; i < etapas.length; i++) { if (!(ps[etapas[i].key] && ps[etapas[i].key].done)) return etapas[i].label; }
     return etapas.length ? 'Producción terminada' : '';
   }
+
+  // Solo los mencionados (persona o área) y Dirección pueden resolver/reabrir una alerta.
+  // El servidor lo vuelve a validar; aquí solo es para no mostrar el botón a quien no puede.
+  function puedeResolver(c) {
+    var yo = cu(); if (!yo) return false;
+    if (yo.area === 'Dirección') return true;
+    var mu = (c.menciones_usuarios || []).map(function (x) { return String(x).toLowerCase(); });
+    return mu.indexOf(String(yo.email || '').toLowerCase()) >= 0 || (c.menciones_areas || []).indexOf(yo.area) >= 0;
+  }
+  function totalCampana() { return S.alertasMias.length + S.menciones.length; }
 
   // Texto → HTML con @menciones resaltadas y #folios como enlace
   function textoHtml(t) {
@@ -222,7 +238,7 @@
       var b = infoBoton(L[i].getAttribute('data-chat-folio'));
       L[i].className = b.cls; L[i].title = b.tit; L[i].innerHTML = b.inner;
     }
-    var n = S.menciones.length;
+    var n = totalCampana();
     var H = document.querySelectorAll('.chatp-hn');
     for (var j = 0; j < H.length; j++) H[j].textContent = n ? String(n) : '';
   }
@@ -230,8 +246,8 @@
   // ── Botones del encabezado (campana + actividad) ──────
   function headerHtml() {
     css();
-    var n = S.menciones.length;
-    return '<button class="tbtn chatp-hbtn" title="Menciones para ti en las bitácoras" onclick="ChatPedidos.campana(event)">🔔<span class="chatp-hn">' + (n || '') + '</span></button>' +
+    var n = totalCampana();
+    return '<button class="tbtn chatp-hbtn" title="Alertas abiertas para ti y menciones nuevas" onclick="ChatPedidos.campana(event)">🔔<span class="chatp-hn">' + (n || '') + '</span></button>' +
       '<button class="tbtn chatp-abtn" title="Actividad reciente de todas las bitácoras" onclick="ChatPedidos.actividad()">💬</button>';
   }
   function inyectarHeader() {
@@ -252,6 +268,7 @@
     return api({ action: 'chat_resumen' }).then(function (r) {
       if (!r || !r.ok) return;
       S.porFolio = r.porFolio || {}; S.menciones = r.menciones || [];
+      S.alertasMias = r.alertasMias || []; S.alertasTodas = r.alertasTodas || []; S.esDireccion = !!r.esDireccion; S.diasRojo = r.diasRojo || 5;
       refrescarBotones();
       if (S.folio && S.hilo && S.porFolio[S.folio] && S.porFolio[S.folio].n !== S.hilo.comentarios.length && !S.enviando) cargarHilo(S.folio, true);
     });
@@ -360,8 +377,8 @@
           ((c.tipo === 'alerta' && !c._pend) || vis.length || c._pend ? '<div class="chatp-pie">' +
             (c._pend ? '<span>Enviando…</span>' : '') +
             (c.tipo === 'alerta' && !c._pend ? (res
-              ? '<span style="color:#137333;font-weight:600">✓ Resuelta por ' + esc(c.resuelta_por) + ' · ' + fecha(c.resuelta_ts) + '</span><button onclick="ChatPedidos.resolver(\'' + esc(c.id) + '\',\'abierta\')">Reabrir</button>'
-              : '<span style="color:#C0391B;font-weight:600">● Abierta</span><button onclick="ChatPedidos.resolver(\'' + esc(c.id) + '\',\'resuelta\')">✓ Marcar resuelta</button>') : '') +
+              ? '<span style="color:#137333;font-weight:600">✓ Resuelta por ' + esc(c.resuelta_por) + ' · ' + fecha(c.resuelta_ts) + '</span>' + (puedeResolver(c) ? '<button onclick="ChatPedidos.resolver(\'' + esc(c.id) + '\',\'abierta\')">Reabrir</button>' : '')
+              : '<span style="color:#C0391B;font-weight:600">● Abierta · ' + diasAbierta(c.ts) + '</span>' + (puedeResolver(c) ? '<button onclick="ChatPedidos.resolver(\'' + esc(c.id) + '\',\'resuelta\')">✓ Marcar resuelta</button>' : '<span title="Solo las personas o áreas mencionadas, o Dirección, pueden cerrarla">🔒 la cierran los mencionados o Dirección</span>')) : '') +
             (vis.length ? '<span title="Abrieron la bitácora después de este mensaje">👁 Visto por: ' + esc(vis.join(', ')) + '</span>' : '') +
           '</div>' : '') +
         '</div></div>';
@@ -380,10 +397,11 @@
     var urg = document.getElementById('chatpUrg').checked;
     var men = detectarMenciones(texto);
     if (urg && !men.usuarios.length && !men.areas.length) { alerta('Para marcarlo como urgente menciona con @ a la persona o al área que debe recibir el correo.'); return; }
+    if (tipo === 'alerta' && !men.usuarios.length && !men.areas.length) { alerta('Una alerta necesita responsable: menciona con @ a la persona o al área que debe resolverla.'); return; }
     var o = pedidoDe(S.folio);
     var yo = cu();
     var data = { folio: S.folio, tipo: tipo, texto: texto, urgente: urg, menciones_usuarios: men.usuarios, menciones_areas: men.areas, etapa: etapaDe(o) };
-    var temp = { id: 'tmp' + Date.now(), folio: S.folio, ts: Date.now(), autor_email: String(yo.email || '').toLowerCase(), autor_nombre: yo.name, autor_area: yo.area, tipo: tipo, texto: texto, urgente: urg, etapa: data.etapa, estatus_alerta: tipo === 'alerta' ? 'abierta' : '', _pend: true };
+    var temp = { id: 'tmp' + Date.now(), folio: S.folio, ts: Date.now(), autor_email: String(yo.email || '').toLowerCase(), autor_nombre: yo.name, autor_area: yo.area, tipo: tipo, texto: texto, urgente: urg, etapa: data.etapa, estatus_alerta: tipo === 'alerta' ? 'abierta' : '', menciones_usuarios: men.usuarios, menciones_areas: men.areas, _pend: true };
     if (!S.hilo) S.hilo = { comentarios: [], lecturas: [] };
     S.hilo.comentarios.push(temp);
     S.enviando = true; ta.value = ''; document.getElementById('chatpUrg').checked = false;
@@ -411,6 +429,7 @@
     api({ action: 'chat_resolver', id: id, estado: estado }).then(function (r) {
       if (!r || !r.ok) { alerta('No se pudo actualizar la alerta: ' + ((r && r.error) || '')); return; }
       if (S.folio) cargarHilo(S.folio, true);
+      cargarResumen();
     });
   }
 
@@ -454,7 +473,20 @@
     if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); enviar(); }
   }
 
-  // ── Campana (menciones sin leer) ──────────────────────
+  // ── Campana: alertas abiertas para mí (no se quitan al leer) + menciones nuevas
+  //    + (solo Dirección) todas las alertas abiertas de todas las áreas ──
+  function itemAlerta(a, verResp) {
+    var o = pedidoDe(a.folio);
+    var roja = a.vencida;
+    return '<div class="it" data-folio="' + esc(a.folio) + '" style="' + (roja ? 'background:#FFF5F4' : '') + '"><div style="display:flex;gap:6px;align-items:baseline"><b>' + esc(a.folio) + '</b><span style="color:#6B7A99;font-size:11px">' + esc(o ? (o.client || '') : '') + '</span>' +
+      '<span style="margin-left:auto;font-size:10.5px;white-space:nowrap">' + diasAbierta(a.ts) + '</span></div>' +
+      '<div style="font-size:11.5px;color:#6B7A99;margin:2px 0">' + (a.urgente ? '<b style="color:#C0391B">URGENTE · </b>' : '') + '🔴 ' + esc(a.autor) + ' (' + esc(a.area) + ') → ' + esc([].concat(a.para || [], (a.paraNombres || []).map(function (n) { return '@' + n; })).join(', ')) + '</div>' +
+      '<div style="font-size:12px;line-height:1.35">' + esc(a.texto) + '</div>' +
+      (verResp ? '<div style="font-size:10.5px;margin-top:3px;color:#6B7A99">' +
+        (a.vieron && a.vieron.length ? '👁 La vieron: ' + esc(a.vieron.join(', ')) : '') +
+        (a.faltan && a.faltan.length ? (a.vieron && a.vieron.length ? ' · ' : '') + '<span style="color:#C0391B">no la han visto: ' + esc(a.faltan.join(', ')) + '</span>' : '') +
+      '</div>' : '') + '</div>';
+  }
   function campana(ev) {
     if (ev) ev.stopPropagation();
     var ya = document.getElementById('chatpCampana');
@@ -464,14 +496,25 @@
     var d = document.createElement('div'); d.id = 'chatpCampana';
     d.style.top = (b.bottom + 6) + 'px';
     d.style.right = Math.max(8, window.innerWidth - b.right) + 'px';
-    var M = S.menciones;
-    d.innerHTML = '<div class="h">🔔 Te mencionaron <span style="margin-left:auto;font-weight:400;color:#6B7A99;font-size:11px">' + M.length + ' sin leer</span></div>' +
-      (M.length ? M.map(function (m) {
-        var o = pedidoDe(m.folio);
-        return '<div class="it" data-folio="' + esc(m.folio) + '"><div style="display:flex;gap:6px;align-items:baseline"><b>' + esc(m.folio) + '</b><span style="color:#6B7A99;font-size:11px">' + esc(o ? (o.client || '') : '') + '</span><span style="margin-left:auto;color:#6B7A99;font-size:10.5px">' + hace(m.ts) + '</span></div>' +
-          '<div style="font-size:11.5px;color:#6B7A99;margin:2px 0">' + (m.urgente ? '<b style="color:#C0391B">URGENTE · </b>' : '') + (TIPOS[m.tipo] || TIPOS.nota).ic + ' ' + esc(m.autor) + ' (' + esc(m.area) + ')</div>' +
-          '<div style="font-size:12px;line-height:1.35">' + esc(m.texto) + '</div></div>';
-      }).join('') : '<div style="padding:24px 12px;text-align:center;color:#6B7A99">No tienes menciones pendientes. 👌</div>');
+    if (S.esDireccion) d.style.width = 'min(460px,94vw)';
+    var M = S.menciones, AM = S.alertasMias, AT = S.alertasTodas;
+    var sec = function (t, extra) { return '<div class="h" style="background:#F8F9FC">' + t + '<span style="margin-left:auto;font-weight:400;color:#6B7A99;font-size:11px">' + extra + '</span></div>'; };
+    var html = '';
+    html += sec('🔴 Alertas abiertas para ti', AM.length + ' — siguen aquí hasta que se resuelvan');
+    html += AM.length ? AM.map(function (a) { return itemAlerta(a, false); }).join('') : '<div style="padding:12px;color:#6B7A99;text-align:center">Ninguna. 👌</div>';
+    html += sec('💬 Menciones nuevas', M.length + ' sin leer');
+    html += M.length ? M.map(function (m) {
+      var o = pedidoDe(m.folio);
+      return '<div class="it" data-folio="' + esc(m.folio) + '"><div style="display:flex;gap:6px;align-items:baseline"><b>' + esc(m.folio) + '</b><span style="color:#6B7A99;font-size:11px">' + esc(o ? (o.client || '') : '') + '</span><span style="margin-left:auto;color:#6B7A99;font-size:10.5px">' + hace(m.ts) + '</span></div>' +
+        '<div style="font-size:11.5px;color:#6B7A99;margin:2px 0">' + (m.urgente ? '<b style="color:#C0391B">URGENTE · </b>' : '') + (TIPOS[m.tipo] || TIPOS.nota).ic + ' ' + esc(m.autor) + ' (' + esc(m.area) + ')</div>' +
+        '<div style="font-size:12px;line-height:1.35">' + esc(m.texto) + '</div></div>';
+    }).join('') : '<div style="padding:12px;color:#6B7A99;text-align:center">Sin menciones nuevas.</div>';
+    if (S.esDireccion) {
+      var venc = AT.filter(function (a) { return a.vencida; }).length;
+      html += sec('📋 Todas las alertas abiertas (Dirección)', AT.length + (venc ? ' · <b style="color:#C0391B">' + venc + ' con más de ' + S.diasRojo + ' días</b>' : ''));
+      html += AT.length ? AT.map(function (a) { return itemAlerta(a, true); }).join('') : '<div style="padding:12px;color:#6B7A99;text-align:center">No hay alertas abiertas. 👌</div>';
+    }
+    d.innerHTML = html;
     d.addEventListener('click', function (e2) { e2.stopPropagation(); var it = e2.target.closest('.it'); if (it) abrir(it.getAttribute('data-folio')); });
     document.body.appendChild(d);
     setTimeout(function () { document.addEventListener('click', cerrarCampana, { once: true }); }, 0);
