@@ -1414,6 +1414,8 @@ textarea{resize:vertical;min-height:58px}
       <!-- Resumen pedido -->
       <div id="ctBannerCanc"></div>
     <div id="ctMResumen" style="background:#fff;border:1px solid var(--border);border-radius:8px;padding:14px 16px;margin-bottom:16px;font-size:13px"></div>
+    <!-- Partidas a facturar (dic 2026): desglose del pedido tal como se capturó -->
+    <div id="ctMPartidas"></div>
     <div id="ctBtnAutorizarEmbarque" style="display:none;margin-bottom:12px">
       <button style="background:#E37400;color:#fff;border:none;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer">🔑 Autorizar embarque sin pago completo (Dirección)</button>
     </div>
@@ -1443,6 +1445,7 @@ textarea{resize:vertical;min-height:58px}
     <!-- Formulario factura inline -->
     <div id="ctFormFact" class="hidden" style="border-top:1px solid var(--border);padding:20px 24px;background:#FAFBFC">
       <div style="font-size:14px;font-weight:700;color:var(--navy);margin-bottom:14px" id="ctFormFactTitle">Nueva factura</div>
+      <div id="ctFPartidasHint"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
         <div class="fg"><label>No. Factura (ContPAQ)</label><input id="ctFNum" type="text" placeholder="Ej. 0234"></div>
         <div class="fg"><label>Fecha emisión</label><input id="ctFFecha" type="date" onchange="ctCalcVenc()"></div>
@@ -9826,9 +9829,9 @@ function renderContab() {
 
     return '<tr style="cursor:pointer" data-folio="'+folio+'" onclick="openCTModal(this.dataset.folio)">' +
       '<td style="white-space:nowrap"><span style="font-weight:700;color:var(--navy);font-size:13px">'+folio+'</span></td>' +
-      '<td style="font-size:13px">'+(o.client||'—')+'</td>' +
+      '<td style="font-size:13px">'+(o.client||'—')+badgesIncluye(o)+'</td>' +
       '<td style="font-size:12px;color:var(--muted)">'+(o.num||'—')+'</td>' +
-      '<td style="font-size:13px;font-weight:600">'+ctFmt(valorPedido)+'<br><span style="font-size:10px;font-weight:400;color:var(--muted)">sin IVA</span>'+ctSubNetoNC(o)+'</td>' +
+      '<td style="font-size:13px;font-weight:600">'+ctFmt(valorPedido)+'<br><span style="font-size:10px;font-weight:400;color:var(--muted)">sin IVA</span>'+desgloseMontosHtml(o)+ctSubNetoNC(o)+'</td>' +
       '<td style="font-size:12px;color:var(--muted)">'+numFacts+'</td>' +
       '<td style="font-size:13px">'+ctFmt(totalFact)+'<br><span style="font-size:10px;color:var(--muted)">'+pctFact+'% fact.</span></td>' +
       '<td style="font-size:13px;font-weight:700;color:'+(porFacturar>0?'#E37400':'#34A853')+'">'+ctFmt(porFacturar)+'<br><span style="font-size:10px;font-weight:400;color:var(--muted)">'+pctPend+'% pend.</span></td>' +
@@ -10274,6 +10277,151 @@ async function guardarCtCliente() {
   finally { _ctGuardandoCli = false; b.disabled = false; b.textContent = 'Guardar cliente'; }
 }
 
+// ── Partidas a facturar (dic 2026) ─────────────────────────────────────
+// Caso real: la contadora facturaba solo la partida del tanque porque en
+// Contabilidad solo veía el total del pedido, sin desglose de accesorios y
+// fletes. Este bloque muestra el pedido EXACTAMENTE como se capturó, partida
+// por partida (descripción, cantidad, precio unitario, importe), con
+// subtotal, IVA, retención del flete y total — el mismo total que debe dar
+// el CFDI. Lee las mismas fuentes que el resto del Board (accItemsDe,
+// fleItemsDe, ctValorPedido, retIvaPedido, ctValorNetoPedido), no duplica
+// cálculos. Partidas "incluidas en el precio" se listan como informativas
+// (no suman, ya vienen dentro del precio del tanque).
+function ctPartidasPedido(o) {
+  const L = [];
+  if (!o || o.tipo === 'stk') return L;
+  const qty = parseFloat(o.qty) || 0, pu = parseFloat(o.value) || 0;
+  const cant0 = (qty > 0 && pu > 0) ? qty : 1;
+  const specs = [o.fluido, o.capacidad_litros ? o.capacidad_litros + ' L' : '', o.presion_psi ? o.presion_psi + ' psi' : '', o.material, o.acabado].filter(Boolean).join(' · ');
+  const accEP = accEnPrecio(o) && tieneAccIncluido(o), fleEP = fleEnPrecio(o) && tieneFleIncluido(o);
+  const notaEP = esPedidoTanque(o) && (accEP || fleEP) ? 'Precio incluye ' + [accEP ? 'accesorios' : '', fleEP ? 'flete' : ''].filter(Boolean).join(' y ') : '';
+  const lin0 = o.tipo === 'accesorios' ? 'Accesorios' : o.tipo === 'flete' ? 'Flete' : 'Tanque';
+  const desc0 = o.tipo === 'flete' ? (o.desc || ('Flete' + (o.ciudad_destino ? ' a ' + o.ciudad_destino : ''))) : (o.desc || '—');
+  L.push({linea: lin0, desc: desc0, detalle: [specs, notaEP].filter(Boolean).join(' — '),
+          cant: cant0, pu: (qty > 0 && pu > 0) ? pu : pu, imp: _r2((qty > 0 && pu > 0) ? qty * pu : pu), suma: true, flete: o.tipo === 'flete'});
+  if (esPedidoTanque(o)) {
+    accItemsDe(o).forEach(a => L.push({linea: 'Accesorio', desc: String(a.descripcion || '—'), detalle: String(a.notas || ''),
+      cant: parseFloat(a.cantidad) || 0, pu: parseFloat(a.precio_unit) || 0, imp: impPartida(a), suma: !accEnPrecio(o), flete: false}));
+    fleItemsDe(o).forEach(f => L.push({linea: 'Flete', desc: 'Flete' + (f.destino ? ' a ' + f.destino : '') + (f.descripcion ? ' — ' + f.descripcion : ''),
+      detalle: 'Transporte ' + (f.transporte === 'externo' ? 'externo' : 'propio') + (!fleEnPrecio(o) ? ' · retención IVA 4%' : ''),
+      cant: parseFloat(f.cantidad) || 0, pu: parseFloat(f.precio_unit) || 0, imp: impPartida(f), suma: !fleEnPrecio(o), flete: !fleEnPrecio(o)}));
+  }
+  return L;
+}
+function ctTotalesPartidas(o) {
+  const folio = o.folio || o.id;
+  const L = ctPartidasPedido(o);
+  const sumaLineas = _r2(L.filter(x => x.suma).reduce((s, x) => s + x.imp, 0));
+  const subtotal = _r2(ctValorPedido(o));
+  const iva = _r2(subtotal * 0.16);
+  const ret = retIvaPedido(o);
+  const total = _r2(subtotal + iva - ret);
+  const ncSin = ctAjusteNCSinIva(folio), ncCon = ctAjusteNCConIva(folio);
+  const factSin = ctTotalSinIvaFacturado(folio);
+  return { L, sumaLineas, subtotal, iva, ret, total, ncSin, ncCon, totalNeto: _r2(total - ncCon),
+           valorNeto: ctValorNetoPedido(o), factSin, pendiente: Math.max(0, _r2(ctValorNetoPedido(o) - factSin)),
+           descuadre: Math.abs(sumaLineas - subtotal) > 0.01 };
+}
+function ctPartidasPedidoHtml(o) {
+  if (!o || o.tipo === 'stk') return '';
+  const T = ctTotalesPartidas(o);
+  const e = v => escAttrInc(v == null ? '' : v);
+  const colLin = {Tanque: '#1B2A4A', Accesorios: 'var(--acc)', Accesorio: 'var(--acc)', Flete: 'var(--fle)'};
+  const filas = T.L.map((x, i) =>
+    '<tr style="border-top:1px solid var(--border)">' +
+      '<td style="padding:6px 8px;color:var(--muted);font-size:11px">' + (i + 1) + '</td>' +
+      '<td style="padding:6px 8px"><span style="font-size:10px;font-weight:700;color:' + (colLin[x.linea] || 'var(--navy)') + ';text-transform:uppercase">' + e(x.linea) + '</span><br>' +
+        '<span style="font-weight:600;color:var(--navy)">' + e(x.desc) + '</span>' +
+        (x.detalle ? '<div style="font-size:10.5px;color:var(--muted)">' + e(x.detalle) + '</div>' : '') + '</td>' +
+      '<td style="padding:6px 8px;text-align:center">' + (+x.cant || 0) + '</td>' +
+      '<td style="padding:6px 8px;text-align:right;white-space:nowrap">' + ctFmt(x.pu) + '</td>' +
+      '<td style="padding:6px 8px;text-align:right;white-space:nowrap;font-weight:700;' + (x.suma ? 'color:var(--navy)' : 'color:var(--muted);font-style:italic;font-weight:400') + '">' +
+        ctFmt(x.imp) + (x.suma ? '' : '<div style="font-size:9.5px">incluido en el precio — no suma</div>') + '</td>' +
+    '</tr>').join('');
+  const fila = (lbl, val, est) => '<tr><td colspan="4" style="padding:4px 8px;text-align:right;' + (est || '') + '">' + lbl + '</td><td style="padding:4px 8px;text-align:right;white-space:nowrap;' + (est || '') + '">' + val + '</td></tr>';
+  const sinFact = !!(o.sin_factura && o.sin_factura.done);
+  return '<div style="background:#fff;border:1px solid var(--border);border-radius:8px;padding:14px 16px;margin-bottom:16px;font-size:12.5px">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">' +
+      '<div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px">Partidas a facturar <span style="font-weight:400;text-transform:none">— tal como se capturó el pedido (' + T.L.length + ' partida' + (T.L.length === 1 ? '' : 's') + ')</span></div>' +
+      '<button data-folio="' + e(o.folio || o.id) + '" onclick="ctCopiarPartidas(this.dataset.folio)" style="background:#fff;border:1px solid var(--navy);color:var(--navy);padding:4px 12px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer">📋 Copiar partidas</button>' +
+    '</div>' +
+    (T.descuadre ? '<div style="background:#FCE8E6;color:#C0391B;border-radius:6px;padding:6px 10px;font-size:11.5px;margin-bottom:8px">⚠ Las partidas suman ' + ctFmt(T.sumaLineas) + ' pero el pedido vale ' + ctFmt(T.subtotal) + ' sin IVA. Antes de facturar, pide a Ventas que revise y guarde el pedido.</div>' : '') +
+    '<table style="width:100%;border-collapse:collapse">' +
+      '<thead><tr style="background:#F8F9FC;font-size:10px;color:var(--muted);text-transform:uppercase">' +
+        '<th style="padding:6px 8px;text-align:left;width:24px">#</th><th style="padding:6px 8px;text-align:left">Descripción</th>' +
+        '<th style="padding:6px 8px;text-align:center;width:60px">Cant.</th><th style="padding:6px 8px;text-align:right;width:110px">P. unitario</th><th style="padding:6px 8px;text-align:right;width:120px">Importe</th></tr></thead>' +
+      '<tbody>' + filas + '</tbody>' +
+      '<tfoot style="border-top:2px solid var(--navy)">' +
+        fila('Subtotal', ctFmt(T.subtotal), 'font-weight:700;color:var(--navy);padding-top:8px') +
+        (sinFact ? fila('Pedido marcado "Sin factura" — no lleva IVA', '—', 'color:#6A1B9A;font-size:11px') :
+          fila('IVA 16%', ctFmt(T.iva)) +
+          (T.ret > 0 ? fila('Retención IVA 4% (flete)', '−' + ctFmt(T.ret), 'color:#C0391B') : '') +
+          fila('Total del pedido con IVA', ctFmt(T.total), 'font-weight:700;font-size:13.5px;color:var(--navy)') +
+          (T.ncCon > 0.01 ? fila('Notas de crédito que ajustan el valor', '−' + ctFmt(T.ncCon), 'color:#C0391B') + fila('Total neto con IVA', ctFmt(T.totalNeto), 'font-weight:700;color:var(--navy)') : '')) +
+        fila('Ya facturado (neto, sin IVA)', ctFmt(T.factSin), 'color:var(--muted);border-top:1px dashed var(--border);padding-top:8px') +
+        fila('Pendiente por facturar (sin IVA)', ctFmt(sinFact ? 0 : T.pendiente), 'font-weight:700;color:' + (!sinFact && T.pendiente > 0.01 ? '#E37400' : '#34A853')) +
+      '</tfoot></table></div>';
+}
+// Copia las partidas como texto tabulado (pega directo en Excel/ContPAQ).
+function ctCopiarPartidas(folio) {
+  const o = orders.find(x => (x.folio || x.id) === folio);
+  if (!o) return;
+  const T = ctTotalesPartidas(o);
+  const n2 = v => (Math.round((+v || 0) * 100) / 100).toFixed(2);
+  const lineas = ['Cant.\tDescripción\tP. unitario\tImporte'];
+  T.L.forEach(x => lineas.push((+x.cant || 0) + '\t' + x.desc + (x.detalle ? ' (' + x.detalle + ')' : '') + '\t' + n2(x.pu) + '\t' + n2(x.imp) + (x.suma ? '' : '\t(incluido en el precio, no suma)')));
+  lineas.push('\tSubtotal\t\t' + n2(T.subtotal));
+  lineas.push('\tIVA 16%\t\t' + n2(T.iva));
+  if (T.ret > 0) lineas.push('\tRetención IVA 4% flete\t\t-' + n2(T.ret));
+  lineas.push('\tTotal con IVA\t\t' + n2(T.total));
+  const txt = 'Pedido ' + folio + ' — ' + (o.client || '') + '\n' + lineas.join('\n');
+  const ok = () => showAlert('Partidas de ' + folio + ' copiadas. Pégalas en Excel o úsalas para capturar la factura.', '📋');
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(ok, () => _ctCopiarFallback(txt, ok)); return; }
+  } catch (e) {}
+  _ctCopiarFallback(txt, ok);
+}
+function _ctCopiarFallback(txt, ok) {
+  try {
+    const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); ok();
+  } catch (e) { showAlert('No se pudo copiar automáticamente.', '⚠️'); }
+}
+// Monto pendiente por facturar desde la óptica del formulario: si se está
+// editando una factura, su monto actual se "devuelve" al pendiente.
+function _ctPendienteParaFactura(o, editId) {
+  const folio = o.folio || o.id;
+  const orig = editId ? (parseFloat((ctFacturas.find(x => x.id === editId) || {}).monto_sin_iva) || 0) : 0;
+  return Math.max(0, _r2(ctValorNetoPedido(o) - (ctTotalSinIvaFacturado(folio) - orig)));
+}
+// Resumen compacto dentro de "+ Nueva factura" / "Editar factura".
+function _ctRenderHintPartidas() {
+  const el = document.getElementById('ctFPartidasHint');
+  const o = ctOrderActivo;
+  if (!el) return;
+  if (!o || o.tipo === 'stk') { el.innerHTML = ''; return; }
+  const T = ctTotalesPartidas(o);
+  const editId = document.getElementById('ctFEditId').value;
+  const pend = _ctPendienteParaFactura(o, editId);
+  const porLinea = {};
+  T.L.filter(x => x.suma).forEach(x => { const k = x.linea === 'Accesorio' ? 'Accesorios' : x.linea; porLinea[k] = _r2((porLinea[k] || 0) + x.imp); });
+  const partes = Object.keys(porLinea).map(k => k + ' ' + ctFmt(porLinea[k]));
+  el.innerHTML = '<div style="background:#E8F0FE;border:1px solid #C6DAFC;border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:12px;color:#1B2A4A">' +
+    '<div><strong>Este pedido se compone de:</strong> ' + partes.join(' + ') + ' = <strong>' + ctFmt(T.subtotal) + '</strong> sin IVA' +
+      (T.ncSin > 0.01 ? ' <span style="color:#C0391B">(NC −' + ctFmt(T.ncSin) + ' → neto ' + ctFmt(T.valorNeto) + ')</span>' : '') + '</div>' +
+    '<div style="margin-top:4px">Detalle partida por partida arriba, en <strong>Partidas a facturar</strong>.</div>' +
+    '<div style="margin-top:6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
+      '<span>Pendiente por facturar: <strong style="color:' + (pend > 0.01 ? '#E37400' : '#34A853') + '">' + ctFmt(pend) + '</strong> sin IVA</span>' +
+      (pend > 0.01 ? '<button type="button" onclick="_ctUsarPendiente()" style="background:#fff;border:1px solid #1a73e8;color:#1a73e8;padding:3px 10px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer">Usar este monto</button>' : '') +
+    '</div></div>';
+}
+function _ctUsarPendiente() {
+  if (!ctOrderActivo) return;
+  const pend = _ctPendienteParaFactura(ctOrderActivo, document.getElementById('ctFEditId').value);
+  document.getElementById('ctFMonto').value = pend.toFixed(2);
+  ctCalcIva();
+}
+
 // ── Modal detalle ─────────────────────────────────
 function openCTModal(folio) {
   const o = orders.find(x => (x.folio||x.id) === folio);
@@ -10348,6 +10496,10 @@ function openCTModal(folio) {
       '<div style="background:#F8F9FC;border-radius:8px;padding:9px 10px"><div style="font-size:9.5px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:3px">Finiquito board</div>' +
         '<div style="font-weight:600;font-size:13px;color:'+finiqBoardColor2+'">'+(o.finiquito||'Pendiente')+'</div></div>' +
     '</div>';
+
+  // Partidas a facturar (dic 2026)
+  const partEl = document.getElementById('ctMPartidas');
+  if (partEl) partEl.innerHTML = ctPartidasPedidoHtml(o);
 
   // Botón autorizar embarque — solo Dirección, solo si no está pagado/autorizado y está activo
   const _fin = o.finiquito || 'Pendiente';
@@ -10603,6 +10755,7 @@ function openFormFactura() {
   document.getElementById('ctFDias').value = '0';
   document.getElementById('ctFVenc').value = '';
   document.getElementById('ctFNotas').value = '';
+  _ctRenderHintPartidas();
   _ctOcultarFormsCfdi();
   document.getElementById('ctFormFact').classList.remove('hidden');
   document.getElementById('ctFormAbono').classList.add('hidden');
@@ -10636,6 +10789,7 @@ function editarFactura(id) {
   // emisión + días de crédito para que al guardar quede fijado.
   if (!document.getElementById('ctFVenc').value) ctCalcVenc();
   document.getElementById('ctFNotas').value = f.notas||'';
+  _ctRenderHintPartidas();
   _ctOcultarFormsCfdi();
   document.getElementById('ctFormFact').classList.remove('hidden');
   document.getElementById('ctFormAbono').classList.add('hidden');
@@ -10738,6 +10892,20 @@ async function guardarFactura() {
       const ncSum = ctNotasDeFactura(editId).reduce((a,n) => a + (parseFloat(n.monto_total)||0), 0);
       if (ncSum > 0 && _r2(monto + iva - retIva) < ncSum - 0.01) { showAlert('Esta factura tiene notas de crédito por ' + ctFmt(ncSum) + ' c/IVA; su total no puede quedar por debajo de eso.','⚠️'); return; }
     }
+    // Aviso (dic 2026, decisión de Alex: avisar, no bloquear): una factura
+    // "Total" o "Finiquito" que deja algo pendiente por facturar casi siempre
+    // es porque se facturó solo el tanque y faltaron accesorios/flete.
+    const tipoF = document.getElementById('ctFTipo').value;
+    if ((tipoF === 'Total' || tipoF === 'Finiquito') && !(ctOrderActivo.sin_factura && ctOrderActivo.sin_factura.done)) {
+      const quedaria = _r2(_ctPendienteParaFactura(ctOrderActivo, editId) - monto);
+      if (quedaria > CT_TOL) {
+        const T = ctTotalesPartidas(ctOrderActivo);
+        const extras = T.L.filter(x => x.suma && x.linea !== 'Tanque').map(x => '• ' + x.desc + ': ' + ctFmt(x.imp)).join('\n');
+        if (!confirm('OJO: esta factura es "' + tipoF + '" pero con ' + ctFmt(monto) + ' quedan ' + ctFmt(quedaria) + ' sin IVA POR FACTURAR del pedido.\n\n' +
+          'El pedido vale ' + ctFmt(T.valorNeto) + ' sin IVA' + (extras ? ' e incluye:\n' + extras : '.') +
+          '\n\nRevisa "Partidas a facturar". ¿Guardar de todos modos?')) return;
+      }
+    }
     // Garantía: la fecha de vencimiento SIEMPRE se recalcula con la emisión y
     // los días de crédito actuales antes de guardar — nunca se guarda vacía
     // ni desfasada si se cambió la fecha de emisión.
@@ -10775,7 +10943,7 @@ async function guardarFactura() {
   } catch(e) { showAlert('Error de red.','❌'); }
   finally {
     _ctGuardandoFact = false;
-    const btn2 = document.querySelector('#ctFormFact button');
+    const btn2 = document.querySelector('#ctFormFact button[onclick="guardarFactura()"]');
     if (btn2) { btn2.disabled = false; btn2.textContent = 'Guardar factura'; }
   }
 }
@@ -11449,7 +11617,7 @@ async function revertirSinFactura(oid) {
 // Cada vez que se suba un index.html nuevo, hay que subir también un
 // version.json con la llave "index" actualizada (sin tocar la de
 // "cotizaciones" si no cambió). (Ver instrucciones_activas.md — regla crítica.)
-const APP_VERSION = '2026-12-15-1800';
+const APP_VERSION = '2026-12-16-1100';
 
 let _versionCheckTimer = null;
 
