@@ -516,6 +516,9 @@ textarea{resize:vertical;min-height:58px}
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<!-- Bitácora por pedido (PROTOTIPO dic 2026). Para quitarla: borra esta línea y chat.js.
+     Si chat.js no existe o falla, el Board funciona igual (los enganches regresan ''). -->
+<script src="chat.js?v=2026-12-16-1600"></script>
 </head>
 <body>
 
@@ -1934,6 +1937,12 @@ function calGateLocked(o,key){
 const CALIDAD_GATE_ACTIVO=false;
 
 function ini(n){return n.split(' ').slice(0,2).map(w=>w[0]).join('').toUpperCase();}
+// ===== BITÁCORA POR PEDIDO (prototipo dic 2026) — ENGANCHES PROTEGIDOS =====
+// Todo el chat vive en chat.js (pantalla) y chat.gs (servidor). Estas dos
+// funciones regresan '' si chat.js no está cargado, está apagado
+// (CHAT_ACTIVO=false) o truena — el Board sigue exactamente igual.
+function chatBtn(o){try{return(o&&window.ChatPedidos&&window.ChatPedidos.activo)?window.ChatPedidos.btn(o):'';}catch(e){return '';}}
+function chatHeaderBtns(){try{return(window.ChatPedidos&&window.ChatPedidos.activo)?window.ChatPedidos.headerHtml():'';}catch(e){return '';}}
 
 function today(){
   const n=new Date();
@@ -3620,7 +3629,7 @@ function renderAT(){
     const rowStyle=isSTK?'background:'+(!['closed','stk_done','cancelado'].includes(gSt(o))?'#FFFBF5':'')+'':'';
     const stickyBg=isSTK&&!['closed','stk_done','cancelado'].includes(gSt(o))?'#FFFBF5':'#fff';
     return'<tr style="'+rowStyle+'">'+
-      '<td style="position:sticky;left:0;background:'+stickyBg+';z-index:1;box-shadow:2px 0 4px rgba(0,0,0,.06);width:110px;min-width:110px"><div class="'+(isSTK?'folio-stk':'folio')+'" style="cursor:pointer" title="Ver detalle del pedido" onclick="openHistDetail(\''+o.id+'\')">'+(o.folio||'—')+'</div>'+(o.num&&!isSTK?'<div class="sub">'+o.num+'</div>':'')+'</td>'+
+      '<td style="position:sticky;left:0;background:'+stickyBg+';z-index:1;box-shadow:2px 0 4px rgba(0,0,0,.06);width:110px;min-width:110px"><div class="'+(isSTK?'folio-stk':'folio')+'" style="cursor:pointer" title="Ver detalle del pedido" onclick="openHistDetail(\''+o.id+'\')">'+(o.folio||'—')+'</div>'+(o.num&&!isSTK?'<div class="sub">'+o.num+'</div>':'')+chatBtn(o)+'</td>'+
       '<td style="position:sticky;left:110px;background:'+stickyBg+';z-index:1;box-shadow:2px 0 4px rgba(0,0,0,.06);min-width:140px"><div>'+(isSTK?'<em style="color:var(--muted)">Almacén interno</em>':o.client||'')+'</div>'+(o.notes?'<div class="sub">'+o.notes+'</div>':'')+'</td>'+
       '<td>'+(o.desc||'')+'<br>'+(o.fluido||o.capacidad_litros||o.presion_psi||o.material?'<span style="font-size:10px;color:var(--muted)">'+(o.fluido?o.fluido:'')+( o.capacidad_litros?' · '+o.capacidad_litros+'L':'')+( o.presion_psi?' · '+o.presion_psi+' psi':'')+( o.material?' · '+o.material:'')+( o.acabado?' · '+o.acabado:'' )+'</span>':'')+badgesIncluye(o)+'</td>'+
       '<td style="text-align:center"><span class="qty-pill">'+(o.qty||1)+'</span>'+(tieneAlmacenAdmin?'<div class="badge" style="background:#E6F4EA;color:#137333;margin-top:3px;font-size:9px;display:inline-flex;white-space:nowrap">📦 '+o.qty_almacen+' almacén'+(parseInt(o.qty_produccion)>0?' / '+o.qty_produccion+' prod':'')+'</div>':'')+'</td>'+
@@ -3667,7 +3676,7 @@ function renderAMobile(fl){
     return'<div class="m-card'+(isSTK?' stk-row':'')+'">'+
       '<div class="m-card-header">'+
         '<div class="m-card-folio-wrap">'+
-          '<span class="'+(isSTK?'folio-stk':'folio')+'" style="cursor:pointer" onclick="openHistDetail(\''+o.id+'\')">'+(o.folio||'—')+'</span>'+
+          '<span class="'+(isSTK?'folio-stk':'folio')+'" style="cursor:pointer" onclick="openHistDetail(\''+o.id+'\')">'+(o.folio||'—')+'</span>'+chatBtn(o)+
           (isSTK?stkBadge():'')+
         '</div>'+
         '<div class="sem-wrap"><span class="sem '+sem.cls+'"></span><span style="font-size:11px">'+sem.lbl+'</span></div>'+
@@ -4747,7 +4756,7 @@ function buildIngCard(o, readOnly){
   return '<div class="ing-card">'+
     '<div class="ing-card-header">'+
       '<div style="display:flex;align-items:center;gap:8px">'+
-        '<span class="ing-folio'+(isStk?' stk':'')+'">'+folio+'</span>'+
+        '<span class="ing-folio'+(isStk?' stk':'')+'">'+folio+'</span>'+chatBtn(o)+
         '<span style="font-size:13px;font-weight:600;color:var(--text)">'+escHtml(isStk?(o.desc||'STK'):o.client||'')+'</span>'+
         (isStk?'':'<span style="font-size:12px;color:var(--muted)"> — '+escHtml(o.desc||'')+'</span>')+
       '</div>'+
@@ -5014,7 +5023,7 @@ function calBuildRow(o){
     :'<button onclick="marcarDocCalidad(\''+oid+'\')" title="Marcar documental listo" style="font-size:12px;font-weight:600;background:#F1F3F4;color:#5F6368;border:none;border-radius:6px;padding:7px 12px;cursor:pointer;white-space:nowrap">✔ Marcar listo</button>';
   const rechazarBtn='<button onclick="abrirRechazoCalidad(\''+oid+'\')" title="Rechazar" style="font-size:12px;font-weight:700;background:#C0391B;color:#fff;border:none;border-radius:6px;padding:8px 16px;cursor:pointer;white-space:nowrap">❌ Rechazar</button>';
   return'<tr>'+
-    '<td><span class="folio">'+folio+'</span></td>'+
+    '<td><span class="folio">'+folio+'</span>'+chatBtn(o)+'</td>'+
     '<td>'+escHtml(o.client||'—')+'</td>'+
     '<td style="font-size:12px">'+(o.desc||'—')+'</td>'+
     '<td style="text-align:center"><span class="qty-pill">'+(o.qty||1)+'</span></td>'+
@@ -5093,7 +5102,7 @@ function buildCalCard(o){
   return '<div class="ing-card">'+
     '<div class="ing-card-header">'+
       '<div style="display:flex;align-items:center;gap:8px">'+
-        '<span class="ing-folio">'+folio+'</span>'+
+        '<span class="ing-folio">'+folio+'</span>'+chatBtn(o)+
         '<span style="font-size:13px;font-weight:600;color:var(--text)">'+escHtml(o.client||'—')+'</span>'+
       '</div>'+
       '<span class="badge" style="background:'+et.bg+';color:'+et.col+';font-size:11px;white-space:nowrap">'+et.lbl+'</span>'+
@@ -7071,7 +7080,7 @@ function renderPT(){
       // Color sólido para celdas sticky — no puede ser inherit o transparent
       const stickyBgProd=esProdTerminado?'#EAEFEA':esRiesgoRojo?'#FEE8E6':esRiesgoAmarillo?'#FFF8E1':isNuevaOrden?'#E8F0FE':isSTK&&!done?'#FFFBF5':'#fff';
       rows+='<tr style="'+rowBg+'">'+
-        '<td style="position:sticky;left:0;background:'+stickyBgProd+';z-index:1;box-shadow:2px 0 4px rgba(0,0,0,.06);width:110px;min-width:110px"><div class="'+(isSTK?'folio-stk':'folio')+'">'+(o.folio||'—')+'</div>'+
+        '<td style="position:sticky;left:0;background:'+stickyBgProd+';z-index:1;box-shadow:2px 0 4px rgba(0,0,0,.06);width:110px;min-width:110px"><div class="'+(isSTK?'folio-stk':'folio')+'">'+(o.folio||'—')+'</div>'+chatBtn(o)+
           (fechaOrden?'<div style="font-size:10px;color:var(--muted);margin-top:2px">'+(isSTK?'📅 Solicitud: ':'📅 Orden: ')+fechaOrden+'</div>':'')+
           alertaBadge+'</td>'+
         '<td style="position:sticky;left:110px;background:'+stickyBgProd+';z-index:1;box-shadow:2px 0 4px rgba(0,0,0,.06);min-width:140px"><div>'+(isSTK?'<em style="color:var(--muted)">Almacén interno</em>':o.client||'')+'</div>'+(o.notes?'<div class="sub">'+o.notes+'</div>':'')+'</td>'+
@@ -7106,7 +7115,7 @@ function renderPMobile(fl){
     return'<div class="m-card'+(isSTK?' stk-row':'')+'">'+
       '<div class="m-card-header">'+
         '<div class="m-card-folio-wrap">'+
-          '<span class="'+(isSTK?'folio-stk':'folio')+'">'+(o.folio||'—')+'</span>'+
+          '<span class="'+(isSTK?'folio-stk':'folio')+'">'+(o.folio||'—')+'</span>'+chatBtn(o)+
           (isSTK?stkBadge():'')+
         '</div>'+
         '<div class="sem-wrap"><span class="sem '+sem.cls+'"></span><span style="font-size:11px">'+sem.lbl+'</span></div>'+
@@ -7999,7 +8008,7 @@ function renderCCards(){
         '<div class="comp-card-collapse-row">'+
           '<div class="comp-card-collapse-info">'+
             '<span style="color:#137333;font-size:16px">✅</span>'+
-            '<span class="'+(isSTK?'folio-stk':'folio')+'" style="font-size:13px">'+o.folio+'</span>'+
+            '<span class="'+(isSTK?'folio-stk':'folio')+'" style="font-size:13px">'+o.folio+'</span>'+chatBtn(o)+
             '<span style="font-size:12px;color:var(--muted)">'+(isSTK?'Almacén interno':o.client)+' — '+o.desc+'</span>'+
           '</div>'+
           '<div style="display:flex;align-items:center;gap:12px;flex-shrink:0">'+
@@ -8019,7 +8028,7 @@ function renderCCards(){
         '<div>'+
           '<div class="comp-card-folio">'+
             (isSTK?'':''+condBadge(o.condicion_pago)+' ')+
-            '<span class="'+(isSTK?'folio-stk':'folio')+'">'+o.folio+'</span>'+
+            '<span class="'+(isSTK?'folio-stk':'folio')+'">'+o.folio+'</span>'+chatBtn(o)+
             (isSTK?'&nbsp;'+stkBadge():'')+
           '</div>'+
           '<div class="comp-card-client">'+(isSTK?'Almacén interno':o.client)+' — '+o.desc+
@@ -8599,7 +8608,7 @@ function renderHistorico(){
   tbody.innerHTML=fl.map(o=>{
     const valStr=o.value!=null&&o.value!==''?fm(o.value):'<span style="color:var(--muted);font-size:11px">—</span>';
     return'<tr>'+
-      '<td><span class="folio">'+(o.folio||'—')+'</span></td>'+
+      '<td><span class="folio">'+(o.folio||'—')+'</span>'+chatBtn(o)+'</td>'+
       '<td>'+(o.client||'—')+'</td>'+
       '<td style="font-size:12px">'+(o.desc||'—')+'</td>'+
       '<td>'+(o.fluido?'<span class="badge" style="background:#E8F0FE;color:#1a73e8;font-size:11px">'+o.fluido+'</span>':'<span style="color:var(--muted)">—</span>')+'</td>'+
@@ -8618,7 +8627,7 @@ function renderHistorico(){
   document.getElementById('hMobileCards').innerHTML=fl.map(o=>{
     return'<div class="m-card">'+
       '<div class="m-card-header">'+
-        '<span class="folio">'+(o.folio||'—')+'</span>'+
+        '<span class="folio">'+(o.folio||'—')+'</span>'+chatBtn(o)+
         (o.fluido?'<span class="badge" style="background:#E8F0FE;color:#1a73e8;font-size:10px">'+o.fluido+'</span>':'')+
       '</div>'+
       '<div class="m-card-body">'+
@@ -8846,7 +8855,7 @@ function buildNavBtns(currentView){
   if(currentView!=='hist'&&canHistorico())btns.push('<button class="tbtn" onclick="showHistorico()">Histórico</button>');
   if(currentView!=='rpt'&&canRptView())btns.push('<button class="tbtn" onclick="showReporte()">📈 Reporte</button>');
   if(currentView!=='cont'&&canContab())btns.push('<button class="tbtn" onclick="showContab()">🧾 Contabilidad</button>');
-  return btns.join('');
+  return chatHeaderBtns()+btns.join(''); // 🔔 + 💬 Actividad (bitácora, prototipo)
 }
 
 function _showOnly(id){
@@ -9843,7 +9852,7 @@ function renderContab() {
     const pctSaldoCobro = Math.max(0, 100 - pctCobrado);
 
     return '<tr style="cursor:pointer" data-folio="'+folio+'" onclick="openCTModal(this.dataset.folio)">' +
-      '<td style="white-space:nowrap"><span style="font-weight:700;color:var(--navy);font-size:13px">'+folio+'</span></td>' +
+      '<td style="white-space:nowrap"><span style="font-weight:700;color:var(--navy);font-size:13px">'+folio+'</span><br>'+chatBtn(o)+'</td>' +
       '<td style="font-size:13px">'+(o.client||'—')+badgesIncluye(o)+'</td>' +
       '<td style="font-size:12px;color:var(--muted)">'+(o.num||'—')+'</td>' +
       '<td style="font-size:13px;font-weight:600">'+ctFmt(valorPedido)+'<br><span style="font-size:10px;font-weight:400;color:var(--muted)">sin IVA</span>'+desgloseMontosHtml(o)+ctSubNetoNC(o)+'</td>' +
@@ -11633,7 +11642,7 @@ async function revertirSinFactura(oid) {
 // Cada vez que se suba un index.html nuevo, hay que subir también un
 // version.json con la llave "index" actualizada (sin tocar la de
 // "cotizaciones" si no cambió). (Ver instrucciones_activas.md — regla crítica.)
-const APP_VERSION = '2026-12-16-1130';
+const APP_VERSION = '2026-12-16-1600';
 
 let _versionCheckTimer = null;
 
