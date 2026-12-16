@@ -25,6 +25,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .nuevo-dd-item{display:block;width:100%;text-align:left;padding:9px 14px;border:none;border-left:3px solid transparent;background:#fff;font-size:12px;font-weight:600;color:var(--navy);cursor:pointer}
 .nuevo-dd-item:hover{background:var(--navy-pale)}
 .tbtn:hover{background:rgba(255,255,255,.2)}
+/* dic 2026: botones del encabezado más compactos para que quepan módulos + 🔔/💬 sin recortarse */
+.topbar .tbtn{padding:6px 9px}
+@media (max-width:1700px){#topbarUserChip .chip-area{display:none}}
 .tbtn-red{background:var(--red);border-color:var(--red)}
 .tbtn-white{background:#fff;border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 12px;font-size:12px;cursor:pointer}
 .tbtn-white:hover{background:#f0f2f7}
@@ -340,7 +343,15 @@ textarea{resize:vertical;min-height:58px}
   .stat-porfact{border-top-color:#E37400}
   /* Fila financiera: 3 cards medianas */
   .kpi-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:8px}
-  .kpi-row .stat{padding:10px 14px}
+  .kpi-row .stat{padding:8px 14px}
+  /* dic 2026: monto y "vs mes ant." en el mismo renglón */
+  .kpi-vrow{display:flex;align-items:baseline;justify-content:space-between;gap:4px 8px;flex-wrap:wrap}
+  .kpi-vrow .stat-sub{margin-top:0;white-space:nowrap}
+  /* Chips de filtro con su conteo (fusiona los antiguos contadores sueltos) */
+  #aFR .chip{padding:4px 10px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .chip-cnt{font-size:11px;font-weight:700;border-radius:10px;padding:0 6px;background:#EEF1F7;color:var(--navy);min-width:18px;text-align:center}
+  .chip-cnt.cero{color:#A0A8BC;background:#F4F5F7;font-weight:600}
+  .chip.active .chip-cnt{background:rgba(255,255,255,.22);color:#fff}
   .kpi-row .stat-val{font-size:16px}
   .kpi-row .stat-label{font-size:10px}
   /* Fila operativa: cards mini */
@@ -518,7 +529,7 @@ textarea{resize:vertical;min-height:58px}
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <!-- Bitácora por pedido (PROTOTIPO dic 2026). Para quitarla: borra esta línea y chat.js.
      Si chat.js no existe o falla, el Board funciona igual (los enganches regresan ''). -->
-<script src="chat.js?v=2026-12-16-1600"></script>
+<script src="chat.js?v=2026-12-16-1700"></script>
 </head>
 <body>
 
@@ -549,8 +560,9 @@ textarea{resize:vertical;min-height:58px}
       <div><div class="topbar-title">Board de Pedidos <span class="topbar-badge badge-admin">Administración</span></div><div class="topbar-sub">Pressure Vessels</div></div>
       <div id="topbarUserChip" style="display:none;align-items:center;gap:6px;margin-left:6px;padding:3px 10px 3px 4px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);border-radius:20px;font-size:11px;color:#fff"></div>
     </div>
-    <div style="display:flex;gap:5px;align-items:center;flex-wrap:nowrap;overflow-x:auto;flex:1;justify-content:flex-end">
-      <button class="tbtn" onclick="loadAll(true);toast('Actualizando...')" title="Actualizar" style="padding:5px 9px;font-size:13px">↻</button>
+    <!-- dic 2026: sin justify-content:flex-end — con overflow-x, flex-end recortaba los botones de la IZQUIERDA ("+ Pedido") sin poder recorrerlos. margin-left:auto en el primero los alinea a la derecha y, si no caben, se recorren. -->
+    <div style="display:flex;gap:5px;align-items:center;flex-wrap:nowrap;overflow-x:auto;flex:1">
+      <button class="tbtn" onclick="loadAll(true);toast('Actualizando...')" title="Actualizar" style="padding:5px 9px;font-size:13px;margin-left:auto">↻</button>
       <div style="position:relative;display:inline-block" id="aNuevoDropdownWrap">
         <button class="tbtn tbtn-red" id="aNuevoBtn" onclick="toggleNuevoDropdown()" style="font-size:12px;padding:5px 10px">+ Pedido ▾</button>
       </div>
@@ -571,11 +583,11 @@ textarea{resize:vertical;min-height:58px}
     <div id="aLB" class="lb"><span class="spinner"></span> Cargando...</div>
     <div id="aC" class="hidden">
       <div id="aSR"></div>
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-        <div class="filters" id="aFR" style="margin-bottom:0;flex:1;flex-wrap:nowrap;overflow-x:auto"></div>
-        <div id="aStatsOps" style="display:flex;gap:6px;flex-wrap:nowrap;flex-shrink:0"></div>
-      </div>
-      <div class="search-bar" style="flex-wrap:wrap">
+      <!-- dic 2026: chips (con conteo) + buscador en el mismo bloque; si no caben en una línea, se acomodan en dos -->
+      <div style="display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:10px">
+        <div class="filters" id="aFR" style="margin-bottom:0;flex:1 1 auto;flex-wrap:wrap;gap:6px"></div>
+        <div id="aStatsOps" style="display:none"></div>
+      <div class="search-bar" style="flex-wrap:wrap;margin-bottom:0;flex:0 1 auto">
         <input class="search-inp" id="aSearch" type="text" placeholder="Buscar cliente, folio o modelo..." oninput="onASearch()" autocomplete="off">
         <button class="search-clear" id="aSearchClear" onclick="clearASearch()" style="display:none">✕</button>
         <span class="search-count" id="aSearchCount"></span>
@@ -601,6 +613,7 @@ textarea{resize:vertical;min-height:58px}
           <option value="28">2028</option>
         </select>
         <button onclick="abrirListaPrecios()" style="flex:0 0 auto;font-size:13px;padding:7px 14px;background:var(--navy);color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.15)">📋 Lista de precios</button>
+      </div>
       </div>
       <!-- Desktop table -->
       <div id="pPanelProximo" style="display:none"></div>
@@ -3482,79 +3495,93 @@ function renderAS(){
     '<div class="kpi-row">'+
       '<div class="stat stat-mes">'+
         '<div class="stat-label">Ventas '+mesNom+' <span style="font-size:9px;color:var(--muted)">+ IVA</span></div>'+
-        '<div class="stat-val sm">'+(ventasMes>0?fm(ventasMes):'—')+'</div>'+
+        '<div class="kpi-vrow"><div class="stat-val sm">'+(ventasMes>0?fm(ventasMes):'—')+'</div>'+deltaLabel(ventasDelta)+'</div>'+
         '<div class="stat-sub">'+(pedsMes.length)+' pedido'+(pedsMes.length!==1?'s':'')+' registrados</div>'+
-        deltaLabel(ventasDelta)+
       '</div>'+
       '<div class="stat stat-fact">'+
         '<div class="stat-label">Facturado '+mesNom+' <span style="font-size:9px;color:var(--muted)">+ IVA</span></div>'+
-        '<div class="stat-val sm">'+(facturadoMes>0?fm(facturadoMes):'—')+'</div>'+
+        '<div class="kpi-vrow"><div class="stat-val sm">'+(facturadoMes>0?fm(facturadoMes):'—')+'</div>'+deltaLabel(facturadoDelta)+'</div>'+
         '<div class="stat-sub">por fecha de factura real</div>'+
-        deltaLabel(facturadoDelta)+
       '</div>'+
       '<div class="stat stat-dep">'+
         '<div class="stat-label">Depositado '+mesNom+' <span style="font-size:9px;color:var(--muted)">IVA incluido</span></div>'+
-        '<div class="stat-val sm" style="color:#137333">'+(depositadoMes>0?fm(depositadoMes):'—')+'</div>'+
+        '<div class="kpi-vrow"><div class="stat-val sm" style="color:#137333">'+(depositadoMes>0?fm(depositadoMes):'—')+'</div>'+deltaLabel(depDelta)+'</div>'+
         '<div class="stat-sub">cobros reales (ledger de Contabilidad)</div>'+
-        deltaLabel(depDelta)+
       '</div>'+
       '<div class="stat stat-porfact">'+
         '<div class="stat-label">Por facturar <span style="font-size:9px;font-weight:400;color:#E37400">+ IVA</span></div>'+
         '<div class="stat-val sm" style="color:#E37400">'+(porFacturarAdmin>0?fm(porFacturarAdmin):'—')+'</div>'+
-        '<div class="stat-sub">todos los pedidos activos</div>'+
-        (porFacturarAdmin>0?'<div style="font-size:10px;color:var(--muted);margin-top:2px;font-style:italic">remanente sin facturar</div>':'')+'</div>'+
+        '<div class="stat-sub">remanente sin facturar · todos los pedidos activos</div>'+
+      '</div>'+
       '<div class="stat stat-car">'+
         '<div class="stat-label">Cartera activa <span style="font-size:9px;font-weight:400;color:#E37400">IVA incluido</span></div>'+
         '<div class="stat-val sm" style="color:#C0391B">'+(car>0?fm(car):'—')+'</div>'+
-        '<div class="stat-sub">'+( cartaMes>0?fm(cartaMes)+' de '+mesNom:'todos los pedidos activos' )+'</div>'+
-        (car>0?'<div style="font-size:10px;color:var(--muted);margin-top:2px;font-style:italic">saldo por cobrar</div>':'')+'</div>'+
+        '<div class="stat-sub">saldo por cobrar'+(cartaMes>0?' · '+fm(cartaMes)+' de '+mesNom:'')+'</div>'+
+      '</div>'+
     '</div>'+
     ''; // KPIs financieros solo
-  // ── Sub-conteo filtrado por Mes/Año (si hay filtro activo) ──
-  const mesSelOps=(document.getElementById('aMes')&&document.getElementById('aMes').value||'').trim();
-  const anioSelOps=(document.getElementById('aAnio')&&document.getElementById('aAnio').value||'').trim();
-  const hayFiltroMA=!!(mesSelOps||anioSelOps);
-  let fStats=null,filtroLbl='';
-  if(hayFiltroMA){
-    const sub=filtrarPorMesAnio(orders,mesSelOps,anioSelOps);
-    const sSub=computeOpsStats(sub);
-    fStats={total:sSub.total,act:sSub.act.length,stks:sSub.stks.length,cer:sSub.cer.length,rie:sSub.rie,pfiniq:sSub.pfiniq,canc:sSub.canc.length,porEmbarcar:sSub.porEmbarcar};
-    const mesesNombres={'01':'Ene','02':'Feb','03':'Mar','04':'Abr','05':'May','06':'Jun','07':'Jul','08':'Ago','09':'Sep','10':'Oct','11':'Nov','12':'Dic'};
-    if(mesSelOps&&anioSelOps)filtroLbl='en '+mesesNombres[mesSelOps]+' \''+anioSelOps;
-    else if(mesSelOps)filtroLbl='en '+mesesNombres[mesSelOps];
-    else if(anioSelOps)filtroLbl='en 20'+anioSelOps;
-  }
-  function subLine(n){
-    return hayFiltroMA?'<div style="font-size:10px;color:var(--muted);margin-top:2px;font-weight:600">'+n+' '+filtroLbl+'</div>':'';
-  }
-  // ── Stats operativos → van al lado de los chips de filtro ──
+  // dic 2026: los contadores sueltos (Total, Activos, STK, Cerrados, En riesgo,
+  // Pend. finiquito, Por embarcar, Cancelados) repetían las mismas categorías
+  // que los chips de filtro. Ahora cada chip trae su conteo (renderAF), con la
+  // misma regla que filtra la tabla — el número siempre coincide con las filas.
   const statsOpsEl = document.getElementById('aStatsOps');
-  if(statsOpsEl){
-    const totalGlobal=s.total;
-    statsOpsEl.innerHTML=
-      '<div class="stat-mini"><div><div class="stat-mini-label">Total pedidos</div><div class="stat-mini-val">'+totalGlobal+'</div>'+(fStats?subLine(fStats.total):'')+'</div></div>'+
-      '<div class="stat-mini"><div><div class="stat-mini-label">Activos</div><div class="stat-mini-val">'+act.length+'</div>'+(fStats?subLine(fStats.act):'')+'</div></div>'+
-      '<div class="stat-mini" style="border-top-color:var(--stk)"><div><div class="stat-mini-label">Órdenes STK</div><div class="stat-mini-val" style="color:var(--stk)">'+stks.length+'</div>'+(fStats?subLine(fStats.stks):'')+'</div></div>'+
-      '<div class="stat-mini"><div><div class="stat-mini-label">Cerrados</div><div class="stat-mini-val">'+cer.length+'</div>'+(fStats?subLine(fStats.cer):'')+'</div></div>'+
-      '<div class="stat-mini" style="border-top-color:#C0391B"><div><div class="stat-mini-label">En riesgo</div><div class="stat-mini-val" style="color:#C0391B">'+rie+'</div>'+(fStats?subLine(fStats.rie):'')+'</div></div>'+
-      '<div class="stat-mini" style="border-top-color:#E37400"><div><div class="stat-mini-label">Pend. finiquito</div><div class="stat-mini-val" style="color:#E37400">'+pfiniq+'</div>'+(fStats?subLine(fStats.pfiniq):'')+'</div></div>'+
-      (porEmbarcar>0?'<div class="stat-mini" style="border-top-color:#1a73e8"><div><div class="stat-mini-label">🚚 Por embarcar</div><div class="stat-mini-val" style="color:#1a73e8">'+porEmbarcar+'</div>'+(fStats?subLine(fStats.porEmbarcar):'')+'</div></div>':'')+
-      (canc.length?'<div class="stat-mini" style="border-top-color:#9E9E9E"><div><div class="stat-mini-label" style="color:#9E9E9E">Cancelados</div><div class="stat-mini-val" style="color:#9E9E9E">'+canc.length+'</div>'+(fStats?subLine(fStats.canc):'')+'</div></div>':'');
-  }
+  if(statsOpsEl){statsOpsEl.innerHTML='';statsOpsEl.style.display='none';}
+  renderAF(); // los conteos dependen del filtro Mes/Año, que llama a renderAS()
 }
 
+// FUENTE ÚNICA del filtro de Administración (dic 2026): la usan la tabla
+// (renderAT) y los conteos de los chips (renderAF) — así el número del chip
+// siempre es exactamente lo que se ve al darle clic. Mismas definiciones que
+// computeOpsStats() (act/cer/stk/canc/rie/pfiniq/porEmbarcar).
+function aCoincideFiltro(o,k){
+  if(k==='cancelado')return gSt(o)==='cancelado';
+  if(k==='todos')return true;
+  if(k==='proceso')return gSt(o)!=='cancelado'&&(gSt(o)!=='stk_done'&&gSt(o)!=='closed'||algoPendiente(o));
+  if(k==='stk')return o.tipo==='stk'&&gSt(o)!=='cancelado';
+  if(k==='cerrado')return['closed','stk_done'].includes(gSt(o))&&!algoPendiente(o);
+  if(k==='nuevo')return gSt(o)==='new'&&!!o.createdAt&&daysSince(o.createdAt)<=5;
+  if(k==='finiq'){
+    // Saldo pendiente o a crédito — sin importar si ya se embarcó o se marcó Cerrado.
+    return o.tipo!=='stk'&&
+      gSt(o)!=='cancelado'&&
+      (o.finiquito||'Pendiente')!=='Pagado'&&
+      o.stages&&o.stages.orden_prod&&o.stages.orden_prod.done;
+  }
+  if(k==='embarcar'){
+    // Listo para embarcar (mismo criterio que el badge) y aún sin confirmar —
+    // sin importar si ya se marcó Cerrado.
+    return o.tipo!=='stk'&&
+      gSt(o)!=='cancelado'&&
+      !(o.prod_stages&&o.prod_stages.embarque&&o.prod_stages.embarque.done)&&
+      embarqueHabilitado(o).ok;
+  }
+  // En riesgo (dic 2026, antes solo era contador): activos con semáforo rojo/naranja/amarillo
+  if(k==='riesgo')return aCoincideFiltro(o,'proceso')&&['sem-r','sem-y','sem-o'].some(c=>gSem(o).cls.includes(c));
+  return true;
+}
 function renderAF(){
   const fl=[
     {k:'nuevo',l:'🆕 Nuevos'},
     {k:'proceso',l:'⚙️ En proceso'},
-    {k:'finiq',l:'💰 Pend. finiquito'},
-    {k:'embarcar',l:'🚚 Por embarcar'},
-    {k:'stk',l:'🏗️ STK'},
+    {k:'finiq',l:'💰 Pend. finiquito',c:'#E37400'},
+    {k:'embarcar',l:'🚚 Por embarcar',c:'#1a73e8'},
+    {k:'riesgo',l:'⚠️ En riesgo',c:'#C0391B'},
+    {k:'stk',l:'🏗️ STK',c:'var(--stk)'},
     {k:'cerrado',l:'✅ Cerrados'},
     {k:'cancelado',l:'🚫 Cancelados'},
     {k:'todos',l:'Todos'}
   ];
-  document.getElementById('aFR').innerHTML=fl.map(f=>'<button class="chip'+(aFilter===f.k?' active':'')+'" onclick="setAF(\''+f.k+'\')">'+f.l+'</button>').join('');
+  // Conteos con el mismo filtro de Mes/Año que aplica la tabla (sin la búsqueda de texto)
+  const mesSel=(document.getElementById('aMes')&&document.getElementById('aMes').value||'').trim();
+  const anioSel=(document.getElementById('aAnio')&&document.getElementById('aAnio').value||'').trim();
+  const base=(mesSel||anioSel)?filtrarPorMesAnio(orders,mesSel,anioSel):orders;
+  document.getElementById('aFR').innerHTML=fl.map(f=>{
+    const n=base.filter(o=>aCoincideFiltro(o,f.k)).length;
+    const act=aFilter===f.k;
+    const colN=(!act&&n>0&&f.c)?' style="background:'+f.c+';color:#fff"':'';
+    return '<button class="chip'+(act?' active':'')+'" onclick="setAF(\''+f.k+'\')" title="'+n+' pedido'+(n!==1?'s':'')+((mesSel||anioSel)?' con el filtro de mes/año':'')+'">'+f.l+
+      '<span class="chip-cnt'+(n===0?' cero':'')+'"'+colN+'>'+n+'</span></button>';
+  }).join('');
 }
 function setAF(k){aFilter=k;renderAF();renderAT();}
 
@@ -3578,30 +3605,7 @@ function folioSortKey(o){
 function renderAT(){
   const mesSel=(document.getElementById('aMes')&&document.getElementById('aMes').value||'').trim();
   const anioSel=(document.getElementById('aAnio')&&document.getElementById('aAnio').value||'').trim();
-  let fl=orders.filter(o=>{
-    if(aFilter==='cancelado')return gSt(o)==='cancelado';
-    if(aFilter==='todos')return true;
-    if(aFilter==='proceso')return gSt(o)!=='cancelado'&&(gSt(o)!=='stk_done'&&gSt(o)!=='closed'||algoPendiente(o));
-    if(aFilter==='stk')return o.tipo==='stk'&&gSt(o)!=='cancelado';
-    if(aFilter==='cerrado')return['closed','stk_done'].includes(gSt(o))&&!algoPendiente(o);
-    if(aFilter==='nuevo')return gSt(o)==='new'&&!!o.createdAt&&daysSince(o.createdAt)<=5;
-    if(aFilter==='finiq'){
-      // Saldo pendiente o a crédito — sin importar si ya se embarcó o se marcó Cerrado.
-      return o.tipo!=='stk'&&
-        gSt(o)!=='cancelado'&&
-        (o.finiquito||'Pendiente')!=='Pagado'&&
-        o.stages&&o.stages.orden_prod&&o.stages.orden_prod.done;
-    }
-    if(aFilter==='embarcar'){
-      // Listo para embarcar (mismo criterio que el badge) y aún sin confirmar —
-      // sin importar si ya se marcó Cerrado.
-      return o.tipo!=='stk'&&
-        gSt(o)!=='cancelado'&&
-        !(o.prod_stages&&o.prod_stages.embarque&&o.prod_stages.embarque.done)&&
-        embarqueHabilitado(o).ok;
-    }
-    return true;
-  });
+  let fl=orders.filter(o=>aCoincideFiltro(o,aFilter)); // misma regla que los conteos de los chips
   if(mesSel||anioSel)fl=filtrarPorMesAnio(fl,mesSel,anioSel);
   if(aSearch)fl=fl.filter(o=>matchSearch(o,aSearch));
   const cnt=document.getElementById('aSearchCount');
@@ -3629,7 +3633,7 @@ function renderAT(){
     const rowStyle=isSTK?'background:'+(!['closed','stk_done','cancelado'].includes(gSt(o))?'#FFFBF5':'')+'':'';
     const stickyBg=isSTK&&!['closed','stk_done','cancelado'].includes(gSt(o))?'#FFFBF5':'#fff';
     return'<tr style="'+rowStyle+'">'+
-      '<td style="position:sticky;left:0;background:'+stickyBg+';z-index:1;box-shadow:2px 0 4px rgba(0,0,0,.06);width:110px;min-width:110px"><div class="'+(isSTK?'folio-stk':'folio')+'" style="cursor:pointer" title="Ver detalle del pedido" onclick="openHistDetail(\''+o.id+'\')">'+(o.folio||'—')+'</div>'+(o.num&&!isSTK?'<div class="sub">'+o.num+'</div>':'')+chatBtn(o)+'</td>'+
+      '<td style="position:sticky;left:0;background:'+stickyBg+';z-index:1;box-shadow:2px 0 4px rgba(0,0,0,.06);width:110px;min-width:110px"><div style="display:flex;align-items:center;gap:2px;white-space:nowrap"><div class="'+(isSTK?'folio-stk':'folio')+'" style="cursor:pointer" title="Ver detalle del pedido" onclick="openHistDetail(\''+o.id+'\')">'+(o.folio||'—')+'</div>'+chatBtn(o)+'</div>'+(o.num&&!isSTK?'<div class="sub">'+o.num+'</div>':'')+'</td>'+
       '<td style="position:sticky;left:110px;background:'+stickyBg+';z-index:1;box-shadow:2px 0 4px rgba(0,0,0,.06);min-width:140px"><div>'+(isSTK?'<em style="color:var(--muted)">Almacén interno</em>':o.client||'')+'</div>'+(o.notes?'<div class="sub">'+o.notes+'</div>':'')+'</td>'+
       '<td>'+(o.desc||'')+'<br>'+(o.fluido||o.capacidad_litros||o.presion_psi||o.material?'<span style="font-size:10px;color:var(--muted)">'+(o.fluido?o.fluido:'')+( o.capacidad_litros?' · '+o.capacidad_litros+'L':'')+( o.presion_psi?' · '+o.presion_psi+' psi':'')+( o.material?' · '+o.material:'')+( o.acabado?' · '+o.acabado:'' )+'</span>':'')+badgesIncluye(o)+'</td>'+
       '<td style="text-align:center"><span class="qty-pill">'+(o.qty||1)+'</span>'+(tieneAlmacenAdmin?'<div class="badge" style="background:#E6F4EA;color:#137333;margin-top:3px;font-size:9px;display:inline-flex;white-space:nowrap">📦 '+o.qty_almacen+' almacén'+(parseInt(o.qty_produccion)>0?' / '+o.qty_produccion+' prod':'')+'</div>':'')+'</td>'+
@@ -7080,7 +7084,7 @@ function renderPT(){
       // Color sólido para celdas sticky — no puede ser inherit o transparent
       const stickyBgProd=esProdTerminado?'#EAEFEA':esRiesgoRojo?'#FEE8E6':esRiesgoAmarillo?'#FFF8E1':isNuevaOrden?'#E8F0FE':isSTK&&!done?'#FFFBF5':'#fff';
       rows+='<tr style="'+rowBg+'">'+
-        '<td style="position:sticky;left:0;background:'+stickyBgProd+';z-index:1;box-shadow:2px 0 4px rgba(0,0,0,.06);width:110px;min-width:110px"><div class="'+(isSTK?'folio-stk':'folio')+'">'+(o.folio||'—')+'</div>'+chatBtn(o)+
+        '<td style="position:sticky;left:0;background:'+stickyBgProd+';z-index:1;box-shadow:2px 0 4px rgba(0,0,0,.06);width:110px;min-width:110px"><div style="display:flex;align-items:center;gap:2px;white-space:nowrap"><div class="'+(isSTK?'folio-stk':'folio')+'">'+(o.folio||'—')+'</div>'+chatBtn(o)+'</div>'+
           (fechaOrden?'<div style="font-size:10px;color:var(--muted);margin-top:2px">'+(isSTK?'📅 Solicitud: ':'📅 Orden: ')+fechaOrden+'</div>':'')+
           alertaBadge+'</td>'+
         '<td style="position:sticky;left:110px;background:'+stickyBgProd+';z-index:1;box-shadow:2px 0 4px rgba(0,0,0,.06);min-width:140px"><div>'+(isSTK?'<em style="color:var(--muted)">Almacén interno</em>':o.client||'')+'</div>'+(o.notes?'<div class="sub">'+o.notes+'</div>':'')+'</td>'+
@@ -8874,7 +8878,7 @@ function showAdmin(){
   document.getElementById('aUBar').innerHTML='';
   document.getElementById('aUBar').style.display='none';
   const _chip=document.getElementById('topbarUserChip');
-  if(_chip){_chip.style.display='flex';_chip.innerHTML='<div class="avatar" style="width:22px;height:22px;font-size:9px;background:rgba(255,255,255,.2);color:#fff">'+ini(CU.name)+'</div><span style="font-weight:600">'+CU.name+'</span><span style="opacity:.6;margin:0 2px">·</span><span style="opacity:.7">'+CU.area+'</span>';}
+  if(_chip){_chip.style.display='flex';_chip.title=CU.name+' · '+CU.area;_chip.innerHTML='<div class="avatar" style="width:22px;height:22px;font-size:9px;background:rgba(255,255,255,.2);color:#fff">'+ini(CU.name)+'</div><span style="font-weight:600">'+CU.name+'</span><span class="chip-area" style="opacity:.6;margin:0 2px">·</span><span class="chip-area" style="opacity:.7">'+CU.area+'</span>';}
   document.getElementById('aNuevoDropdownWrap').style.display=(canNuevo()||canNuevoStk())?'':'none';
   document.getElementById('aNuevoAccOpt').style.display=canNuevo()?'':'none';
   document.getElementById('aNuevoFleOpt').style.display=canNuevo()?'':'none';
@@ -9852,7 +9856,7 @@ function renderContab() {
     const pctSaldoCobro = Math.max(0, 100 - pctCobrado);
 
     return '<tr style="cursor:pointer" data-folio="'+folio+'" onclick="openCTModal(this.dataset.folio)">' +
-      '<td style="white-space:nowrap"><span style="font-weight:700;color:var(--navy);font-size:13px">'+folio+'</span><br>'+chatBtn(o)+'</td>' +
+      '<td style="white-space:nowrap"><span style="font-weight:700;color:var(--navy);font-size:13px">'+folio+'</span>'+chatBtn(o)+'</td>' +
       '<td style="font-size:13px">'+(o.client||'—')+badgesIncluye(o)+'</td>' +
       '<td style="font-size:12px;color:var(--muted)">'+(o.num||'—')+'</td>' +
       '<td style="font-size:13px;font-weight:600">'+ctFmt(valorPedido)+'<br><span style="font-size:10px;font-weight:400;color:var(--muted)">sin IVA</span>'+desgloseMontosHtml(o)+ctSubNetoNC(o)+'</td>' +
@@ -11642,7 +11646,7 @@ async function revertirSinFactura(oid) {
 // Cada vez que se suba un index.html nuevo, hay que subir también un
 // version.json con la llave "index" actualizada (sin tocar la de
 // "cotizaciones" si no cambió). (Ver instrucciones_activas.md — regla crítica.)
-const APP_VERSION = '2026-12-16-1600';
+const APP_VERSION = '2026-12-16-1700';
 
 let _versionCheckTimer = null;
 

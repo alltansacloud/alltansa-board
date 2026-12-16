@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   var CHAT_ACTIVO = true;
-  var CHAT_VERSION = '2026-12-16-1600';
+  var CHAT_VERSION = '2026-12-16-1700';
   var POLL_MS = 120000;           // resumen (campana + contadores) cada 2 min
   var MAX_TEXTO = 2000;
 
@@ -120,8 +120,11 @@
     var st = document.createElement('style');
     st.id = 'chatpCss';
     st.textContent = [
-      '.chatp-btn{display:inline-flex;align-items:center;gap:3px;margin-top:4px;padding:1px 7px;border-radius:10px;border:1px solid var(--border,#DDE1EA);background:#fff;color:#6B7A99;font-size:11px;font-weight:600;cursor:pointer;line-height:16px;position:relative;white-space:nowrap;vertical-align:middle}',
+      '.chatp-btn{display:inline-flex;align-items:center;gap:3px;margin:0 0 0 4px;padding:1px 7px;border-radius:10px;border:1px solid var(--border,#DDE1EA);background:#fff;color:#6B7A99;font-size:11px;font-weight:600;cursor:pointer;line-height:16px;position:relative;white-space:nowrap;vertical-align:middle}',
       '.chatp-btn:hover{border-color:#1a73e8;color:#1a73e8}',
+      '.chatp-btn.vacio{border-color:transparent;background:transparent;padding:1px 3px;opacity:.35;filter:grayscale(1)}',
+      '.chatp-btn.vacio:hover{opacity:1;filter:none;border-color:#DDE1EA;background:#fff}',
+      '.chatp-hbtn,.chatp-abtn{padding:5px 9px!important;font-size:13px!important}',
       '.chatp-btn.nuevo{background:#1a73e8;border-color:#1a73e8;color:#fff}',
       '.chatp-btn.alerta{box-shadow:0 0 0 2px #FCE8E6}',
       '.chatp-btn .chatp-al{background:#C0391B;color:#fff;border-radius:8px;padding:0 5px;font-size:10px;margin-left:2px}',
@@ -198,8 +201,8 @@
   function infoBoton(folio) {
     var s = S.porFolio[folio];
     var n = s ? s.n : 0, nuevos = s ? s.nuevos : 0, al = s ? s.alertas : 0;
-    var cls = 'chatp-btn' + (nuevos ? ' nuevo' : '') + (al ? ' alerta' : '');
-    var tit = 'Bitácora del pedido ' + folio;
+    var cls = 'chatp-btn' + (n ? '' : ' vacio') + (nuevos ? ' nuevo' : '') + (al ? ' alerta' : '');
+    var tit = 'Bitácora del pedido ' + folio + (n ? '' : ' (sin mensajes)');
     if (s && s.ult) tit += '\nÚltimo (' + hace(s.ult.ts) + ') — ' + s.ult.autor + ': ' + s.ult.texto;
     if (nuevos) tit += '\n' + nuevos + ' nuevo' + (nuevos === 1 ? '' : 's');
     if (al) tit += '\n' + al + ' alerta' + (al === 1 ? '' : 's') + ' abierta' + (al === 1 ? '' : 's');
@@ -229,7 +232,7 @@
     css();
     var n = S.menciones.length;
     return '<button class="tbtn chatp-hbtn" title="Menciones para ti en las bitácoras" onclick="ChatPedidos.campana(event)">🔔<span class="chatp-hn">' + (n || '') + '</span></button>' +
-      '<button class="tbtn" title="Actividad reciente de todas las bitácoras" onclick="ChatPedidos.actividad()">💬 Actividad</button>';
+      '<button class="tbtn chatp-abtn" title="Actividad reciente de todas las bitácoras" onclick="ChatPedidos.actividad()">💬</button>';
   }
   function inyectarHeader() {
     var navs = document.querySelectorAll('[id$="NavBtns"]');
