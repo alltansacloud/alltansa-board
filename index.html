@@ -192,6 +192,21 @@ textarea{resize:vertical;min-height:58px}
 
 /* ===== ALMACÉN ===== */
 .inv-table{width:100%;border-collapse:collapse;background:#fff}
+/* Partidas a facturar (Contabilidad, dic 2026): anula el min-width:900px, bordes y hover
+   globales de <table>; columnas numéricas fijas y descripción que se ajusta en renglones. */
+.ct-part-wrap{overflow-x:auto}
+.ct-part-tbl{width:100%;min-width:0;border-collapse:collapse;border-spacing:0;table-layout:fixed}
+.ct-part-tbl th,.ct-part-tbl td{border-bottom:none;white-space:normal;vertical-align:top;font-size:12.5px;padding:6px 8px;color:var(--text)}
+.ct-part-tbl thead th{background:#F8F9FC;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}
+.ct-part-tbl tbody td{border-top:1px solid var(--border)}
+.ct-part-tbl tbody tr:first-child td{border-top:none}
+.ct-part-tbl tr:hover td{background:transparent}
+.ct-part-tbl .c-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ct-part-tbl .c-cen{text-align:center}
+.ct-part-tbl .c-desc{overflow-wrap:anywhere}
+.ct-part-tbl tfoot td{padding:4px 8px}
+.ct-part-tbl tfoot tr:first-child td{border-top:2px solid var(--navy);padding-top:8px}
+.ct-part-tbl tfoot tr.sep td{border-top:1px dashed var(--border);padding-top:8px}
 .inv-table th{background:#F8F9FC;padding:8px 12px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid var(--border);white-space:nowrap;position:sticky;top:0;z-index:2;box-shadow:0 1px 0 var(--border)}
 .inv-table td{padding:10px 12px;border-bottom:1px solid var(--border);font-size:13px;vertical-align:middle}
 .inv-table tr:last-child td{border-bottom:none}
@@ -10328,17 +10343,17 @@ function ctPartidasPedidoHtml(o) {
   const e = v => escAttrInc(v == null ? '' : v);
   const colLin = {Tanque: '#1B2A4A', Accesorios: 'var(--acc)', Accesorio: 'var(--acc)', Flete: 'var(--fle)'};
   const filas = T.L.map((x, i) =>
-    '<tr style="border-top:1px solid var(--border)">' +
-      '<td style="padding:6px 8px;color:var(--muted);font-size:11px">' + (i + 1) + '</td>' +
-      '<td style="padding:6px 8px"><span style="font-size:10px;font-weight:700;color:' + (colLin[x.linea] || 'var(--navy)') + ';text-transform:uppercase">' + e(x.linea) + '</span><br>' +
+    '<tr>' +
+      '<td style="color:var(--muted);font-size:11px">' + (i + 1) + '</td>' +
+      '<td class="c-desc"><span style="font-size:10px;font-weight:700;color:' + (colLin[x.linea] || 'var(--navy)') + ';text-transform:uppercase">' + e(x.linea) + '</span><br>' +
         '<span style="font-weight:600;color:var(--navy)">' + e(x.desc) + '</span>' +
         (x.detalle ? '<div style="font-size:10.5px;color:var(--muted)">' + e(x.detalle) + '</div>' : '') + '</td>' +
-      '<td style="padding:6px 8px;text-align:center">' + (+x.cant || 0) + '</td>' +
-      '<td style="padding:6px 8px;text-align:right;white-space:nowrap">' + ctFmt(x.pu) + '</td>' +
-      '<td style="padding:6px 8px;text-align:right;white-space:nowrap;font-weight:700;' + (x.suma ? 'color:var(--navy)' : 'color:var(--muted);font-style:italic;font-weight:400') + '">' +
-        ctFmt(x.imp) + (x.suma ? '' : '<div style="font-size:9.5px">incluido en el precio — no suma</div>') + '</td>' +
+      '<td class="c-cen">' + (+x.cant || 0) + '</td>' +
+      '<td class="c-num">' + ctFmt(x.pu) + '</td>' +
+      '<td class="c-num" style="font-weight:700;' + (x.suma ? 'color:var(--navy)' : 'color:var(--muted);font-style:italic;font-weight:400') + '">' +
+        ctFmt(x.imp) + (x.suma ? '' : '<div style="font-size:9.5px;white-space:normal">incluido en el precio — no suma</div>') + '</td>' +
     '</tr>').join('');
-  const fila = (lbl, val, est) => '<tr><td colspan="4" style="padding:4px 8px;text-align:right;' + (est || '') + '">' + lbl + '</td><td style="padding:4px 8px;text-align:right;white-space:nowrap;' + (est || '') + '">' + val + '</td></tr>';
+  const fila = (lbl, val, est, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td colspan="4" style="text-align:right;' + (est || '') + '">' + lbl + '</td><td class="c-num" style="' + (est || '') + '">' + val + '</td></tr>';
   const sinFact = !!(o.sin_factura && o.sin_factura.done);
   return '<div style="background:#fff;border:1px solid var(--border);border-radius:8px;padding:14px 16px;margin-bottom:16px;font-size:12.5px">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">' +
@@ -10346,21 +10361,22 @@ function ctPartidasPedidoHtml(o) {
       '<button data-folio="' + e(o.folio || o.id) + '" onclick="ctCopiarPartidas(this.dataset.folio)" style="background:#fff;border:1px solid var(--navy);color:var(--navy);padding:4px 12px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer">📋 Copiar partidas</button>' +
     '</div>' +
     (T.descuadre ? '<div style="background:#FCE8E6;color:#C0391B;border-radius:6px;padding:6px 10px;font-size:11.5px;margin-bottom:8px">⚠ Las partidas suman ' + ctFmt(T.sumaLineas) + ' pero el pedido vale ' + ctFmt(T.subtotal) + ' sin IVA. Antes de facturar, pide a Ventas que revise y guarde el pedido.</div>' : '') +
-    '<table style="width:100%;border-collapse:collapse">' +
-      '<thead><tr style="background:#F8F9FC;font-size:10px;color:var(--muted);text-transform:uppercase">' +
-        '<th style="padding:6px 8px;text-align:left;width:24px">#</th><th style="padding:6px 8px;text-align:left">Descripción</th>' +
-        '<th style="padding:6px 8px;text-align:center;width:60px">Cant.</th><th style="padding:6px 8px;text-align:right;width:110px">P. unitario</th><th style="padding:6px 8px;text-align:right;width:120px">Importe</th></tr></thead>' +
+    '<div class="ct-part-wrap"><table class="ct-part-tbl">' +
+      '<colgroup><col style="width:28px"><col><col style="width:60px"><col style="width:115px"><col style="width:125px"></colgroup>' +
+      '<thead><tr>' +
+        '<th>#</th><th>Descripción</th>' +
+        '<th class="c-cen">Cant.</th><th class="c-num">P. unitario</th><th class="c-num">Importe</th></tr></thead>' +
       '<tbody>' + filas + '</tbody>' +
-      '<tfoot style="border-top:2px solid var(--navy)">' +
-        fila('Subtotal', ctFmt(T.subtotal), 'font-weight:700;color:var(--navy);padding-top:8px') +
+      '<tfoot>' +
+        fila('Subtotal', ctFmt(T.subtotal), 'font-weight:700;color:var(--navy)') +
         (sinFact ? fila('Pedido marcado "Sin factura" — no lleva IVA', '—', 'color:#6A1B9A;font-size:11px') :
           fila('IVA 16%', ctFmt(T.iva)) +
           (T.ret > 0 ? fila('Retención IVA 4% (flete)', '−' + ctFmt(T.ret), 'color:#C0391B') : '') +
           fila('Total del pedido con IVA', ctFmt(T.total), 'font-weight:700;font-size:13.5px;color:var(--navy)') +
           (T.ncCon > 0.01 ? fila('Notas de crédito que ajustan el valor', '−' + ctFmt(T.ncCon), 'color:#C0391B') + fila('Total neto con IVA', ctFmt(T.totalNeto), 'font-weight:700;color:var(--navy)') : '')) +
-        fila('Ya facturado (neto, sin IVA)', ctFmt(T.factSin), 'color:var(--muted);border-top:1px dashed var(--border);padding-top:8px') +
+        fila('Ya facturado (neto, sin IVA)', ctFmt(T.factSin), 'color:var(--muted)', 'sep') +
         fila('Pendiente por facturar (sin IVA)', ctFmt(sinFact ? 0 : T.pendiente), 'font-weight:700;color:' + (!sinFact && T.pendiente > 0.01 ? '#E37400' : '#34A853')) +
-      '</tfoot></table></div>';
+      '</tfoot></table></div></div>';
 }
 // Copia las partidas como texto tabulado (pega directo en Excel/ContPAQ).
 function ctCopiarPartidas(folio) {
@@ -11617,7 +11633,7 @@ async function revertirSinFactura(oid) {
 // Cada vez que se suba un index.html nuevo, hay que subir también un
 // version.json con la llave "index" actualizada (sin tocar la de
 // "cotizaciones" si no cambió). (Ver instrucciones_activas.md — regla crítica.)
-const APP_VERSION = '2026-12-16-1100';
+const APP_VERSION = '2026-12-16-1130';
 
 let _versionCheckTimer = null;
 
