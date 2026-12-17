@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   var CHAT_ACTIVO = true;
-  var CHAT_VERSION = '2026-12-16-1800';
+  var CHAT_VERSION = '2026-12-16-1900';
   var POLL_MS = 120000;           // resumen (campana + contadores) cada 2 min
   var MAX_TEXTO = 2000;
 
@@ -23,7 +23,7 @@
   // ── Estado ────────────────────────────────────────────
   var S = {
     porFolio: {}, menciones: [], usuarios: [], areas: [],
-    alertasMias: [], alertasTodas: [], esDireccion: false, diasRojo: 5,
+    alertasMias: [], alertasTodas: [], esDireccion: false, diasRojo: 5, puedeTodos: false,
     hilo: null, folio: null, filtro: 'todo', enviando: false,
     ac: { abierto: false, items: [], idx: 0, inicio: -1 },
     act: { dias: 7, tipo: 'todo', area: '', q: '', datos: null },
@@ -107,6 +107,7 @@
         i = h.toLowerCase().indexOf(e.toLowerCase(), i + span.length);
       }
     });
+    h = h.replace(/(^|\s)(@todos)(?=$|[\s.,;:!?<])/gi, '$1<span class="chatp-men" style="background:#1B2A4A;color:#fff">$2</span>');
     h = h.replace(/#((?:A|AC|FLE|STK)-\d{4}-\d{2,3})/gi, function (m, f) { f = f.toUpperCase(); return '<a href="#" class="chatp-ref" data-folio="' + f + '">#' + f + '</a>'; });
     return h.replace(/\n/g, '<br>');
   }
@@ -118,7 +119,9 @@
       .concat(S.areas.map(function (a) { return { k: 'a', lbl: a, v: a }; }))
       .filter(function (c) { return c.lbl; })
       .sort(function (a, b) { return b.lbl.length - a.lbl.length; });
-    var U = [], A = [];
+    var U = [], A = [], todos = false;
+    // @todos: palabra completa (no confundir con un nombre que empiece con "Todos…")
+    low = low.replace(/(^|\s)@todos(?=$|[\s.,;:!?])/g, function (m0, pre) { todos = true; return pre + '      '; });
     cands.forEach(function (c) {
       var tok = '@' + c.lbl.toLowerCase();
       var i = low.indexOf(tok);
@@ -127,7 +130,7 @@
         if (c.k === 'u') { if (U.indexOf(c.v) < 0) U.push(c.v); } else if (A.indexOf(c.v) < 0) A.push(c.v);
       }
     });
-    return { usuarios: U, areas: A };
+    return { usuarios: U, areas: A, todos: todos };
   }
 
   // ── Estilos (se inyectan una sola vez) ────────────────
@@ -260,7 +263,7 @@
   // ── Datos ─────────────────────────────────────────────
   function cargarUsuarios() {
     return api({ action: 'chat_usuarios' }).then(function (r) {
-      if (r && r.ok) { S.usuarios = r.usuarios || []; S.areas = r.areas || []; }
+      if (r && r.ok) { S.usuarios = r.usuarios || []; S.areas = r.areas || []; S.puedeTodos = !!r.puedeTodos; }
     });
   }
   function cargarResumen() {
@@ -396,11 +399,14 @@
     var tipo = document.getElementById('chatpTipo').value;
     var urg = document.getElementById('chatpUrg').checked;
     var men = detectarMenciones(texto);
-    if (urg && !men.usuarios.length && !men.areas.length) { alerta('Para marcarlo como urgente menciona con @ a la persona o al área que debe recibir el correo.'); return; }
+    if (men.todos && !S.puedeTodos) { alerta('@todos solo lo puede usar Dirección. Menciona a las personas o áreas que necesitas.'); return; }
+    if (men.todos && tipo === 'alerta') { alerta('@todos no se puede usar en alertas: una alerta necesita un responsable específico (persona o área). Úsalo en una nota o un avance.'); return; }
+    if (urg && men.todos && !window.confirm('Urgente + @todos manda correo a TODO el equipo (' + S.usuarios.length + ' personas) y gasta cupo diario de correo. ¿Continuar?')) return;
+    if (urg && !men.todos && !men.usuarios.length && !men.areas.length) { alerta('Para marcarlo como urgente menciona con @ a la persona o al área que debe recibir el correo.'); return; }
     if (tipo === 'alerta' && !men.usuarios.length && !men.areas.length) { alerta('Una alerta necesita responsable: menciona con @ a la persona o al área que debe resolverla.'); return; }
     var o = pedidoDe(S.folio);
     var yo = cu();
-    var data = { folio: S.folio, tipo: tipo, texto: texto, urgente: urg, menciones_usuarios: men.usuarios, menciones_areas: men.areas, etapa: etapaDe(o) };
+    var data = { folio: S.folio, tipo: tipo, texto: texto, urgente: urg, menciones_usuarios: men.usuarios, menciones_areas: men.areas, menciona_todos: men.todos, etapa: etapaDe(o) };
     var temp = { id: 'tmp' + Date.now(), folio: S.folio, ts: Date.now(), autor_email: String(yo.email || '').toLowerCase(), autor_nombre: yo.name, autor_area: yo.area, tipo: tipo, texto: texto, urgente: urg, etapa: data.etapa, estatus_alerta: tipo === 'alerta' ? 'abierta' : '', menciones_usuarios: men.usuarios, menciones_areas: men.areas, _pend: true };
     if (!S.hilo) S.hilo = { comentarios: [], lecturas: [] };
     S.hilo.comentarios.push(temp);
@@ -442,7 +448,8 @@
     var q = antes.slice(at + 1);
     if (q.length > 30 || /\n/.test(q)) return acCerrar();
     var ql = q.toLowerCase();
-    var items = S.areas.filter(function (a) { return a.toLowerCase().indexOf(ql) === 0 || a.toLowerCase().indexOf(' ' + ql) >= 0; }).map(function (a) { return { lbl: a, sub: 'Toda el área', ic: '👥' }; })
+    var itemTodos = (S.puedeTodos && 'todos'.indexOf(ql) === 0) ? [{ lbl: 'todos', sub: 'Todo el equipo (' + S.usuarios.length + ' personas) · solo notas y avances', ic: '📣' }] : [];
+    var items = itemTodos.concat(S.areas.filter(function (a) { return a.toLowerCase().indexOf(ql) === 0 || a.toLowerCase().indexOf(' ' + ql) >= 0; }).map(function (a) { return { lbl: a, sub: 'Toda el área', ic: '👥' }; }))
       .concat(S.usuarios.filter(function (u) { return u.nombre.toLowerCase().indexOf(ql) >= 0; }).map(function (u) { return { lbl: u.nombre, sub: u.area, ic: '👤' }; }))
       .slice(0, 8);
     if (!items.length) return acCerrar();
