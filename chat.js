@@ -6,6 +6,8 @@
    regresan '' si este archivo no está cargado o está apagado.
 
    APAGAR RÁPIDO: cambia CHAT_ACTIVO a false y sube este archivo.
+   APAGAR SOLO LA PANTALLA OBLIGATORIA DE PENDIENTES: BLOQUEO_ACTIVO = false
+   (la campana y los botones "✓ Enterado" siguen funcionando).
    QUITAR DEL TODO: ver instrucciones en INSTALAR_CHAT.md.
 
    Usa del Board (solo lectura): CU (sesión), orders, apiPost, PROD_STAGES,
@@ -14,7 +16,8 @@
 (function () {
   'use strict';
   var CHAT_ACTIVO = true;
-  var CHAT_VERSION = '2026-12-16-1900';
+  var CHAT_VERSION = '2026-12-18-1200';
+  var BLOQUEO_ACTIVO = true;      // pantalla de pendientes al entrar (dic 2026, opción C de Alex)
   var POLL_MS = 120000;           // resumen (campana + contadores) cada 2 min
   var MAX_TEXTO = 2000;
 
@@ -24,6 +27,9 @@
   var S = {
     porFolio: {}, menciones: [], usuarios: [], areas: [],
     alertasMias: [], alertasTodas: [], esDireccion: false, diasRojo: 5, puedeTodos: false,
+    pendientes: [], hoy: '', email: '',
+    vistos: {},        // pendientes ya mostrados en esta pestaña (para distinguir lo nuevo a media sesión)
+    pend: { abierto: false, obligatorio: false, error: '', enviando: {} },
     hilo: null, folio: null, filtro: 'todo', enviando: false,
     ac: { abierto: false, items: [], idx: 0, inicio: -1 },
     act: { dias: 7, tipo: 'todo', area: '', q: '', datos: null },
@@ -92,6 +98,17 @@
     return mu.indexOf(String(yo.email || '').toLowerCase()) >= 0 || (c.menciones_areas || []).indexOf(yo.area) >= 0;
   }
   function totalCampana() { return S.alertasMias.length + S.menciones.length; }
+  // ¿Este mensaje me pide "✓ Enterado"? (mención sin Enterado, alerta nueva o alerta vencida sin Enterado de hoy)
+  function esPendiente(id) { for (var i = 0; i < S.pendientes.length; i++) if (S.pendientes[i].id === id) return S.pendientes[i]; return null; }
+  function clavePend(p) { return p.id + (p.kind === 'alerta_vencida' ? '|' + S.hoy : ''); }
+  function hora(ts) { var d = new Date(Number(ts)); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  function cuando(ts) {
+    if (!ts) return '';
+    var d = new Date(Number(ts)), h = new Date();
+    if (d.toDateString() === h.toDateString()) return 'hoy ' + hora(ts);
+    var ay = new Date(h.getTime() - 864e5); if (d.toDateString() === ay.toDateString()) return 'ayer ' + hora(ts);
+    return fecha(ts);
+  }
 
   // Texto → HTML con @menciones resaltadas y #folios como enlace
   function textoHtml(t) {
@@ -150,6 +167,55 @@
       '.chatp-hbtn{position:relative}',
       '.chatp-hn{background:#C0391B;color:#fff;border-radius:9px;padding:0 6px;font-size:10px;font-weight:700;margin-left:4px}',
       '.chatp-hn:empty{display:none}',
+      // Campana: amarilla cuando hay algo; con latido cuando falta dar "Enterado"
+      '.chatp-hbtn.hay{background:#FBBC04!important;border-color:#FBBC04!important;color:#1B2A4A!important;font-weight:700}',
+      '.chatp-hbtn.hay:hover{background:#FDD663!important}',
+      '.chatp-hbtn.late{animation:chatpLatido 1.3s ease-in-out infinite}',
+      '@keyframes chatpLatido{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(251,188,4,.75)}14%{transform:scale(1.2)}28%{transform:scale(1)}42%{transform:scale(1.13)}70%{transform:scale(1);box-shadow:0 0 0 11px rgba(251,188,4,0)}}',
+      '@media (prefers-reduced-motion:reduce){.chatp-hbtn.late{animation:none;box-shadow:0 0 0 3px #fff}}',
+      // Botón "✓ Enterado"
+      '.chatp-ent{background:#FBBC04;border:1px solid #E8A600;color:#1B2A4A;border-radius:7px;padding:5px 12px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}',
+      '.chatp-ent:hover{background:#FDD663}',
+      '.chatp-ent:disabled{opacity:.5;cursor:default}',
+      '.chatp-ent.sm{padding:2px 9px;font-size:11px}',
+      '.chatp-pie .chatp-ent{background:#FBBC04;border-color:#E8A600;color:#1B2A4A;font-weight:700}',
+      '.chatp-msg.pendme .chatp-bur{box-shadow:0 0 0 2px #FBBC04;background:#FFFBEA}',
+      // Pantalla de pendientes
+      '#chatpPend{position:fixed;inset:0;z-index:8995;background:rgba(27,42,74,.72);display:flex;align-items:flex-start;justify-content:center;padding:28px 12px;overflow-y:auto;font-size:13px;color:#1B2A4A}',
+      '#chatpPend *{box-sizing:border-box}',
+      '#chatpPend .pp{background:#F8F9FC;border-radius:14px;width:min(760px,100%);box-shadow:0 20px 60px rgba(0,0,0,.35);overflow:hidden}',
+      '#chatpPend .ph{background:#FBBC04;padding:16px 20px;display:flex;gap:12px;align-items:flex-start}',
+      '#chatpPend .ph .ic{font-size:30px;line-height:1}',
+      '#chatpPend .ph .t{font-size:17px;font-weight:800}',
+      '#chatpPend .ph .s{font-size:12.5px;margin-top:3px;line-height:1.45}',
+      '#chatpPend .ph .x{margin-left:auto;background:rgba(27,42,74,.12);border:none;border-radius:7px;padding:5px 11px;cursor:pointer;font-size:12px;font-weight:700;color:#1B2A4A}',
+      '#chatpPend .pl{padding:14px 16px;max-height:calc(100vh - 230px);overflow-y:auto}',
+      '#chatpPend .pc{background:#fff;border:1px solid #DDE1EA;border-left:5px solid #1a73e8;border-radius:10px;padding:11px 13px;margin-bottom:10px;transition:opacity .3s,transform .3s}',
+      '#chatpPend .pc.alerta{border-left-color:#C0391B}',
+      '#chatpPend .pc.venc{border-left-color:#C0391B;background:#FFF5F4}',
+      '#chatpPend .pc.fuera{opacity:0;transform:translateX(30px)}',
+      '#chatpPend .pc .m{display:flex;gap:7px;align-items:baseline;flex-wrap:wrap;font-size:11.5px;color:#6B7A99}',
+      '#chatpPend .pc .m b.f{color:#1B2A4A;font-size:13.5px}',
+      '#chatpPend .pc .tx{font-size:13.5px;line-height:1.5;margin:7px 0 9px;overflow-wrap:anywhere}',
+      '#chatpPend .pc .ac{display:flex;gap:8px;align-items:center;flex-wrap:wrap}',
+      '#chatpPend .pc .ac .ab{background:#fff;border:1px solid #DDE1EA;border-radius:7px;padding:5px 11px;font-size:12px;cursor:pointer;color:#1B2A4A}',
+      '#chatpPend .pc .ac .ab:hover{border-color:#1a73e8;color:#1a73e8}',
+      '#chatpPend .pc .ac .ent{margin-left:auto}',
+      '#chatpPend .venc-b{background:#C0391B;color:#fff;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700}',
+      '#chatpPend .pf{background:#fff;border-top:1px solid #DDE1EA;padding:12px 18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}',
+      '#chatpPend .pf .cont{margin-left:auto;background:#1B2A4A;color:#fff;border:none;border-radius:8px;padding:9px 18px;font-weight:700;font-size:13px;cursor:pointer}',
+      '#chatpPend .pf .cont:disabled{opacity:.35;cursor:not-allowed}',
+      '#chatpPend .err{background:#FCE8E6;color:#C0391B;border-radius:8px;padding:8px 12px;margin:0 16px 10px;font-size:12px}',
+      '#chatpPend .err a{color:#C0391B;font-weight:700;margin-left:6px;cursor:pointer;text-decoration:underline}',
+      // Aviso flotante (lo nuevo que llega a media sesión)
+      '#chatpToast{position:fixed;right:18px;bottom:18px;z-index:8996;background:#FBBC04;color:#1B2A4A;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.28);padding:12px 14px;display:flex;gap:10px;align-items:center;max-width:min(380px,92vw);font-size:13px;animation:chatpToastIn .35s ease-out}',
+      '#chatpToast .ic{font-size:22px;animation:chatpLatido 1.3s ease-in-out infinite;border-radius:50%}',
+      '#chatpToast button{border:none;border-radius:7px;cursor:pointer;font-weight:700;font-size:12px}',
+      '#chatpToast .rv{background:#1B2A4A;color:#fff;padding:6px 12px}',
+      '#chatpToast .cx{background:transparent;color:#1B2A4A;font-size:16px;padding:2px 6px}',
+      '@keyframes chatpToastIn{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}',
+      '#chatpCampana .ent-ok{font-size:10.5px;color:#137333;margin-top:3px}',
+      '#chatpCampana .rev{margin:8px 12px;width:calc(100% - 24px);background:#FBBC04;border:none;border-radius:8px;padding:8px;font-weight:700;cursor:pointer;color:#1B2A4A;font-size:12.5px}',
       '#chatpBack{position:fixed;inset:0;background:rgba(27,42,74,.25);z-index:9000}',
       '#chatpDrawer{position:fixed;top:0;right:0;height:100vh;width:min(470px,100vw);background:#F8F9FC;z-index:9001;box-shadow:-6px 0 24px rgba(0,0,0,.18);display:flex;flex-direction:column;font-size:13px;color:#1B2A4A}',
       '#chatpDrawer *{box-sizing:border-box}',
@@ -244,13 +310,21 @@
     var n = totalCampana();
     var H = document.querySelectorAll('.chatp-hn');
     for (var j = 0; j < H.length; j++) H[j].textContent = n ? String(n) : '';
+    var B = document.querySelectorAll('.chatp-hbtn');
+    for (var k = 0; k < B.length; k++) { B[k].className = claseCampana(); B[k].title = tituloCampana(); }
+  }
+  function claseCampana() { return 'tbtn chatp-hbtn' + (totalCampana() ? ' hay' : '') + (S.pendientes.length ? ' late' : ''); }
+  function tituloCampana() {
+    var p = S.pendientes.length;
+    return p ? p + ' pendiente' + (p === 1 ? '' : 's') + ' por dar ✓ Enterado — clic para revisar'
+      : (S.alertasMias.length ? S.alertasMias.length + ' alerta' + (S.alertasMias.length === 1 ? '' : 's') + ' abierta' + (S.alertasMias.length === 1 ? '' : 's') + ' para ti (siguen aquí hasta que se resuelvan)' : 'Alertas abiertas para ti y menciones nuevas');
   }
 
   // ── Botones del encabezado (campana + actividad) ──────
   function headerHtml() {
     css();
     var n = totalCampana();
-    return '<button class="tbtn chatp-hbtn" title="Alertas abiertas para ti y menciones nuevas" onclick="ChatPedidos.campana(event)">🔔<span class="chatp-hn">' + (n || '') + '</span></button>' +
+    return '<button class="' + claseCampana() + '" title="' + esc(tituloCampana()) + '" onclick="ChatPedidos.campana(event)">🔔<span class="chatp-hn">' + (n || '') + '</span></button>' +
       '<button class="tbtn chatp-abtn" title="Actividad reciente de todas las bitácoras" onclick="ChatPedidos.actividad()">💬</button>';
   }
   function inyectarHeader() {
@@ -272,7 +346,10 @@
       if (!r || !r.ok) return;
       S.porFolio = r.porFolio || {}; S.menciones = r.menciones || [];
       S.alertasMias = r.alertasMias || []; S.alertasTodas = r.alertasTodas || []; S.esDireccion = !!r.esDireccion; S.diasRojo = r.diasRojo || 5;
+      S.pendientes = r.pendientes || []; S.hoy = r.hoy || '';
       refrescarBotones();
+      revisarPendientes();
+      if (document.getElementById('chatpDrawer') && S.hilo) pintarLista();
       if (S.folio && S.hilo && S.porFolio[S.folio] && S.porFolio[S.folio].n !== S.hilo.comentarios.length && !S.enviando) cargarHilo(S.folio, true);
     });
   }
@@ -302,9 +379,8 @@
       if (S.folio !== folio) return;
       if (!r || !r.ok) { if (!silencioso) pintarLista((r && r.error) || 'No se pudo cargar la bitácora.'); return; }
       S.hilo = r;
-      // ya lo leí: quitar "nuevos" y menciones de este pedido sin esperar al siguiente resumen
+      // ya lo leí: quitar "nuevos" (las menciones NO se quitan al leer: solo con "✓ Enterado")
       if (S.porFolio[folio]) S.porFolio[folio].nuevos = 0;
-      S.menciones = S.menciones.filter(function (m) { return m.folio !== folio; });
       var al = r.comentarios.filter(function (c) { return c.tipo === 'alerta' && c.estatus_alerta !== 'resuelta'; }).length;
       S.porFolio[folio] = { n: r.comentarios.length, nuevos: 0, alertas: al, ult: r.comentarios.length ? (function (c) { return { ts: c.ts, autor: c.autor_nombre, area: c.autor_area, tipo: c.tipo, texto: c.texto.slice(0, 140) }; })(r.comentarios[r.comentarios.length - 1]) : null };
       refrescarBotones();
@@ -370,13 +446,15 @@
       var T = TIPOS[c.tipo] || TIPOS.nota;
       var res = c.tipo === 'alerta' && c.estatus_alerta === 'resuelta';
       var vis = (c === ultimo || c.tipo === 'alerta') && !c._pend ? vistoPor(c) : [];
-      html += '<div class="chatp-msg' + (c.autor_email === me ? ' mio' : '') + (c.tipo === 'alerta' ? ' alerta' : '') + (res ? ' res' : '') + (c._pend ? ' pend' : '') + '">' +
+      var pm = esPendiente(c.id);
+      html += '<div class="chatp-msg' + (c.autor_email === me ? ' mio' : '') + (c.tipo === 'alerta' ? ' alerta' : '') + (res ? ' res' : '') + (c._pend ? ' pend' : '') + (pm ? ' pendme' : '') + '">' +
         '<div class="chatp-av" style="background:' + colArea(c.autor_area) + '" title="' + esc(c.autor_area) + '">' + esc(iniciales(c.autor_nombre)) + '</div>' +
         '<div class="chatp-bur"><div class="chatp-meta"><b>' + esc(c.autor_nombre) + '</b><span>' + esc(c.autor_area) + '</span><span>· ' + String(new Date(c.ts).getHours()).padStart(2, '0') + ':' + String(new Date(c.ts).getMinutes()).padStart(2, '0') + '</span>' +
           (c.tipo !== 'nota' ? '<span class="chatp-tag" style="background:' + T.bg + ';color:' + T.col + '">' + T.ic + ' ' + T.lbl.toUpperCase() + '</span>' : '') +
           (c.urgente ? '<span class="chatp-tag" style="background:#C0391B;color:#fff">URGENTE</span>' : '') +
           (c.etapa ? '<span title="Etapa del pedido cuando se escribió">· ' + esc(c.etapa) + '</span>' : '') + '</div>' +
           '<div class="chatp-txt">' + textoHtml(c.texto) + '</div>' +
+          (pm ? '<div class="chatp-pie" style="margin-top:7px"><span style="color:#B06000;font-weight:700">📌 ' + (pm.kind === 'alerta_vencida' ? 'Alerta vencida: confirma que la sigues viendo' : 'Te mencionaron') + '</span><button class="chatp-ent sm" onclick="ChatPedidos.enterado(\'' + esc(c.id) + '\',this)">✓ Enterado</button></div>' : '') +
           ((c.tipo === 'alerta' && !c._pend) || vis.length || c._pend ? '<div class="chatp-pie">' +
             (c._pend ? '<span>Enviando…</span>' : '') +
             (c.tipo === 'alerta' && !c._pend ? (res
@@ -489,10 +567,20 @@
       '<span style="margin-left:auto;font-size:10.5px;white-space:nowrap">' + diasAbierta(a.ts) + '</span></div>' +
       '<div style="font-size:11.5px;color:#6B7A99;margin:2px 0">' + (a.urgente ? '<b style="color:#C0391B">URGENTE · </b>' : '') + '🔴 ' + esc(a.autor) + ' (' + esc(a.area) + ') → ' + esc([].concat(a.para || [], (a.paraNombres || []).map(function (n) { return '@' + n; })).join(', ')) + '</div>' +
       '<div style="font-size:12px;line-height:1.35">' + esc(a.texto) + '</div>' +
-      (verResp ? '<div style="font-size:10.5px;margin-top:3px;color:#6B7A99">' +
-        (a.vieron && a.vieron.length ? '👁 La vieron: ' + esc(a.vieron.join(', ')) : '') +
-        (a.faltan && a.faltan.length ? (a.vieron && a.vieron.length ? ' · ' : '') + '<span style="color:#C0391B">no la han visto: ' + esc(a.faltan.join(', ')) + '</span>' : '') +
-      '</div>' : '') + '</div>';
+      (verResp ? '<div style="font-size:10.5px;margin-top:3px;color:#6B7A99;line-height:1.5">' + detalleAcuses(a) + '</div>'
+        : (esPendiente(a.id) ? '<div style="margin-top:5px"><button class="chatp-ent sm" data-ent="' + esc(a.id) + '">✓ Enterado</button>' + (a.vencida ? ' <span style="font-size:10.5px;color:#C0391B">vencida: se pide una vez al día</span>' : '') + '</div>'
+          : (a.acusesN ? '<div class="ent-ok">✓ Diste Enterado ' + (a.acusesN > 1 ? a.acusesN + ' veces · última ' : '') + esc(cuando(a.ultAcuse)) + ' · sigue abierta</div>' : ''))) + '</div>';
+  }
+  // Para Dirección: quién de los responsables dio Enterado, cuántas veces y cuándo
+  function detalleAcuses(a) {
+    var L = a.acuses || [];
+    if (!L.length) return '<span style="color:#C0391B">sin responsables registrados</span>';
+    return L.map(function (x) {
+      var nom = esc(String(x.nombre).split(' ')[0]);
+      if (x.n) return '<span style="color:#137333">✓ ' + nom + ' (' + x.n + '× · últ. ' + esc(cuando(x.ult)) + ')</span>' + (a.vencida && !x.hoy ? ' <span style="color:#B06000">hoy no</span>' : '');
+      if (x.enterado) return '<span style="color:#137333">✓ ' + nom + ' (la leyó)</span>';
+      return '<span style="color:#C0391B;font-weight:600">✗ ' + nom + ' sin Enterado</span>';
+    }).join(' · ');
   }
   function campana(ev) {
     if (ev) ev.stopPropagation();
@@ -507,26 +595,193 @@
     var M = S.menciones, AM = S.alertasMias, AT = S.alertasTodas;
     var sec = function (t, extra) { return '<div class="h" style="background:#F8F9FC">' + t + '<span style="margin-left:auto;font-weight:400;color:#6B7A99;font-size:11px">' + extra + '</span></div>'; };
     var html = '';
+    if (S.pendientes.length) html += '<button class="rev" data-rev="1">📌 Revisar mis ' + S.pendientes.length + ' pendiente' + (S.pendientes.length === 1 ? '' : 's') + ' uno por uno</button>';
     html += sec('🔴 Alertas abiertas para ti', AM.length + ' — siguen aquí hasta que se resuelvan');
     html += AM.length ? AM.map(function (a) { return itemAlerta(a, false); }).join('') : '<div style="padding:12px;color:#6B7A99;text-align:center">Ninguna. 👌</div>';
-    html += sec('💬 Menciones nuevas', M.length + ' sin leer');
+    html += sec('💬 Menciones', M.length + ' sin Enterado');
     html += M.length ? M.map(function (m) {
       var o = pedidoDe(m.folio);
       return '<div class="it" data-folio="' + esc(m.folio) + '"><div style="display:flex;gap:6px;align-items:baseline"><b>' + esc(m.folio) + '</b><span style="color:#6B7A99;font-size:11px">' + esc(o ? (o.client || '') : '') + '</span><span style="margin-left:auto;color:#6B7A99;font-size:10.5px">' + hace(m.ts) + '</span></div>' +
         '<div style="font-size:11.5px;color:#6B7A99;margin:2px 0">' + (m.urgente ? '<b style="color:#C0391B">URGENTE · </b>' : '') + (TIPOS[m.tipo] || TIPOS.nota).ic + ' ' + esc(m.autor) + ' (' + esc(m.area) + ')</div>' +
-        '<div style="font-size:12px;line-height:1.35">' + esc(m.texto) + '</div></div>';
-    }).join('') : '<div style="padding:12px;color:#6B7A99;text-align:center">Sin menciones nuevas.</div>';
+        '<div style="font-size:12px;line-height:1.35">' + esc(m.texto.slice(0, 200)) + '</div>' +
+        '<div style="margin-top:5px"><button class="chatp-ent sm" data-ent="' + esc(m.id) + '">✓ Enterado</button></div></div>';
+    }).join('') : '<div style="padding:12px;color:#6B7A99;text-align:center">Sin menciones pendientes.</div>';
     if (S.esDireccion) {
       var venc = AT.filter(function (a) { return a.vencida; }).length;
       html += sec('📋 Todas las alertas abiertas (Dirección)', AT.length + (venc ? ' · <b style="color:#C0391B">' + venc + ' con más de ' + S.diasRojo + ' días</b>' : ''));
       html += AT.length ? AT.map(function (a) { return itemAlerta(a, true); }).join('') : '<div style="padding:12px;color:#6B7A99;text-align:center">No hay alertas abiertas. 👌</div>';
     }
     d.innerHTML = html;
-    d.addEventListener('click', function (e2) { e2.stopPropagation(); var it = e2.target.closest('.it'); if (it) abrir(it.getAttribute('data-folio')); });
+    d.addEventListener('click', function (e2) {
+      e2.stopPropagation();
+      var be = e2.target.closest('[data-ent]');
+      if (be) { enterado(be.getAttribute('data-ent'), be); return; }
+      if (e2.target.closest('[data-rev]')) { cerrarCampana(); mostrarPendientes(false); return; }
+      var it = e2.target.closest('.it'); if (it) abrir(it.getAttribute('data-folio'));
+    });
     document.body.appendChild(d);
     setTimeout(function () { document.addEventListener('click', cerrarCampana, { once: true }); }, 0);
   }
   function cerrarCampana() { var d = document.getElementById('chatpCampana'); if (d) d.remove(); }
+
+  // ── "✓ Enterado" ──────────────────────────────────────
+  // Lo registra el servidor (hoja AcusesChat). Hasta que no hay Enterado, la mención sigue en la campana.
+  function enterado(ids, boton) {
+    if (typeof ids === 'string') ids = [ids];
+    ids = ids.filter(function (id) { return id && !S.pend.enviando[id]; });
+    if (!ids.length) return Promise.resolve();
+    ids.forEach(function (id) { S.pend.enviando[id] = true; });
+    if (boton && boton.tagName) { boton.disabled = true; boton.textContent = 'Registrando…'; }
+    return api({ action: 'chat_enterado', ids: ids.join(',') }).then(function (r) {
+      ids.forEach(function (id) { delete S.pend.enviando[id]; });
+      if (!r || !r.ok) {
+        S.pend.error = (r && r.error) || 'No se pudo registrar.';
+        if (boton && boton.tagName) { boton.disabled = false; boton.textContent = '✓ Enterado'; }
+        if (S.pend.abierto) pintarPendientes(); else alerta('No se registró el Enterado: ' + S.pend.error);
+        return;
+      }
+      S.pend.error = '';
+      var listos = r.registrados || [];
+      // quitar de inmediato (sin esperar al siguiente resumen)
+      S.pendientes = S.pendientes.filter(function (p) { return listos.indexOf(p.id) < 0; });
+      S.menciones = S.menciones.filter(function (m) { return listos.indexOf(m.id) < 0; });
+      S.alertasMias.forEach(function (a) { if (listos.indexOf(a.id) >= 0) { a.enterado = true; a.enteradoHoy = true; a.acusesN = (a.acusesN || 0) + 1; a.ultAcuse = r.ts; } });
+      (r.omitidos || []).forEach(function (o) { S.pendientes = S.pendientes.filter(function (p) { return p.id !== o.id; }); });
+      refrescarBotones();
+      if (S.pend.abierto) quitarTarjetas(listos.concat((r.omitidos || []).map(function (o) { return o.id; })));
+      if (boton && boton.tagName && boton.closest && boton.closest('#chatpCampana')) {
+        // en la campana: la mención se va; la alerta se queda (sigue abierta) con su palomita
+        var it = boton.closest('.it'), esMen = it && !S.alertasMias.some(function (a) { return a.id === ids[0]; });
+        if (esMen && it) it.remove(); else boton.outerHTML = '<div class="ent-ok">✓ Enterado registrado · sigue abierta hasta que se resuelva</div>';
+      }
+      if (document.getElementById('chatpDrawer') && S.hilo) pintarLista();
+      actualizarToast();
+      setTimeout(cargarResumen, 400);
+    });
+  }
+
+  // ── Pantalla de pendientes ────────────────────────────
+  // obligatorio=true: al entrar al Board (y una vez al día por cada alerta vencida).
+  //   No tiene botón de cerrar: "Continuar al Board" se habilita al dar Enterado a todo.
+  // obligatorio=false: abierta a mano (campana o aviso flotante); se puede cerrar.
+  function mostrarPendientes(obligatorio) {
+    if (!cu() || !S.pendientes.length) return;
+    css(); cerrarCampana(); quitarToast();
+    S.pend.abierto = true;
+    S.pend.obligatorio = !!(obligatorio || S.pend.obligatorio);
+    S.pendientes.forEach(function (p) { S.vistos[clavePend(p)] = true; });
+    var w = document.getElementById('chatpPend');
+    if (!w) { w = document.createElement('div'); w.id = 'chatpPend'; document.body.appendChild(w); w.addEventListener('click', clicPendientes); }
+    pintarPendientes();
+  }
+  function tarjetaPend(p) {
+    var o = pedidoDe(p.folio), T = TIPOS[p.tipo] || TIPOS.nota;
+    var venc = p.kind === 'alerta_vencida', esAl = p.tipo === 'alerta';
+    var puedeRes = esAl; // a la pantalla solo llegan alertas donde me mencionaron → puedo resolverla (el servidor lo vuelve a validar)
+    return '<div class="pc' + (esAl ? ' alerta' : '') + (venc ? ' venc' : '') + '" data-pid="' + esc(p.id) + '">' +
+      '<div class="m"><b class="f">' + esc(p.folio) + '</b><span>' + esc(o ? (o.tipo === 'stk' ? 'Almacén (STK)' : (o.client || '')) : '') + (o && o.desc ? ' · ' + esc(o.desc) : '') + '</span>' +
+        '<span class="chatp-tag" style="background:' + T.bg + ';color:' + T.col + '">' + T.ic + ' ' + T.lbl.toUpperCase() + '</span>' +
+        (p.urgente ? '<span class="chatp-tag" style="background:#C0391B;color:#fff">URGENTE</span>' : '') +
+        (venc ? '<span class="venc-b">⚠ ' + p.dias + ' días abierta</span>' : '') +
+        '<span style="margin-left:auto">' + esc(p.autor) + ' · ' + esc(p.area) + ' · ' + esc(cuando(p.ts)) + '</span></div>' +
+      '<div class="tx">' + textoHtml(p.texto) + (p.cortado ? ' <i style="color:#6B7A99">… (sigue en la bitácora)</i>' : '') + '</div>' +
+      (venc ? '<div style="font-size:11.5px;color:#C0391B;margin:-3px 0 8px">Sigue sin resolverse. Ya diste Enterado ' + p.acusesN + ' ' + (p.acusesN === 1 ? 'vez' : 'veces') + (p.ultAcuse ? ' (la última ' + esc(cuando(p.ultAcuse)) + ')' : '') + '. Se te pide una vez al día hasta que se marque resuelta.</div>' : '') +
+      '<div class="ac"><button class="ab" data-abrir="' + esc(p.folio) + '">💬 Abrir bitácora del pedido</button>' +
+        (puedeRes ? '<button class="ab" data-resolver="' + esc(p.id) + '" title="Solo si el problema ya quedó atendido">✓ Ya quedó: marcar resuelta</button>' : '') +
+        '<button class="chatp-ent ent" data-ent="' + esc(p.id) + '"' + (S.pend.enviando[p.id] ? ' disabled' : '') + '>' + (S.pend.enviando[p.id] ? 'Registrando…' : '✓ Enterado') + '</button></div>' +
+    '</div>';
+  }
+  function pintarPendientes() {
+    var w = document.getElementById('chatpPend'); if (!w) return;
+    var plAnt = w.querySelector('.pl'), scroll = plAnt ? plAnt.scrollTop : 0;
+    var P = S.pendientes, n = P.length;
+    var venc = P.filter(function (p) { return p.kind === 'alerta_vencida'; }).length;
+    var al = P.filter(function (p) { return p.kind === 'alerta'; }).length;
+    var men = n - venc - al;
+    var partes = [];
+    if (venc) partes.push(venc + ' alerta' + (venc === 1 ? '' : 's') + ' vencida' + (venc === 1 ? '' : 's'));
+    if (al) partes.push(al + ' alerta' + (al === 1 ? '' : 's') + ' nueva' + (al === 1 ? '' : 's'));
+    if (men) partes.push(men + ' mensaje' + (men === 1 ? '' : 's') + ' donde te mencionaron');
+    var yo = cu() || {};
+    w.innerHTML = '<div class="pp" role="dialog" aria-modal="true" aria-label="Pendientes de las bitácoras">' +
+      '<div class="ph"><div class="ic">🔔</div><div><div class="t">' + (S.pend.obligatorio ? 'Antes de empezar, ' + esc(String(yo.name || '').split(' ')[0] || '') + ': revisa tus pendientes' : 'Tus pendientes de las bitácoras') + '</div>' +
+        '<div class="s">' + (n ? 'Tienes <b>' + partes.join(', ') + '</b>. Léelos y da <b>✓ Enterado</b> a cada uno' + (S.pend.obligatorio ? ' para continuar al Board' : '') + '. Las alertas siguen en tu campana hasta que alguien las marque resueltas.' : '¡Listo! Ya no tienes pendientes.') + '</div></div>' +
+        (S.pend.obligatorio ? '' : '<button class="x" data-cerrar="1">Cerrar</button>') + '</div>' +
+      (S.pend.error ? '<div class="err" style="margin-top:12px">⚠ No se pudo registrar: ' + esc(S.pend.error) + '<a data-reint="1">Reintentar</a>' + (S.pend.obligatorio ? '<a data-saltar="1">Entrar sin registrar (se te volverá a pedir)</a>' : '') + '</div>' : '') +
+      '<div class="pl">' + (n ? P.map(tarjetaPend).join('') : '<div class="chatp-vacio" style="padding:30px">✓ Todo revisado. 👌</div>') + '</div>' +
+      '<div class="pf"><span style="font-size:12px;color:#6B7A99">' + (n ? 'Te falta' + (n === 1 ? '' : 'n') + ' <b style="color:#1B2A4A">' + n + '</b>' : 'Todo revisado') + '</span>' +
+        '<button class="cont" data-cont="1"' + (n && S.pend.obligatorio ? ' disabled title="Da ✓ Enterado a cada pendiente para continuar"' : '') + '>' + (S.pend.obligatorio ? 'Continuar al Board →' : 'Cerrar') + '</button></div>' +
+    '</div>';
+    var pl = w.querySelector('.pl'); if (pl && scroll) pl.scrollTop = scroll;
+  }
+  function quitarTarjetas(ids) {
+    var w = document.getElementById('chatpPend'); if (!w) return;
+    ids.forEach(function (id) { var c = w.querySelector('.pc[data-pid="' + String(id).replace(/"/g, '') + '"]'); if (c) c.classList.add('fuera'); });
+    setTimeout(function () {
+      if (!document.getElementById('chatpPend')) return;
+      if (!S.pendientes.length) { pintarPendientes(); setTimeout(function () { if (!S.pendientes.length) cerrarPendientes(); }, 900); }
+      else pintarPendientes();
+    }, 320);
+  }
+  function clicPendientes(ev) {
+    var t = ev.target;
+    var b;
+    if ((b = t.closest('[data-ent]'))) return enterado(b.getAttribute('data-ent'), b);
+    if ((b = t.closest('[data-abrir]'))) return abrir(b.getAttribute('data-abrir'));
+    if ((b = t.closest('[data-resolver]'))) {
+      if (!window.confirm('¿Marcar esta alerta como RESUELTA? Hazlo solo si el problema ya quedó atendido.')) return;
+      var id = b.getAttribute('data-resolver');
+      b.disabled = true;
+      return api({ action: 'chat_resolver', id: id, estado: 'resuelta' }).then(function (r) {
+        if (!r || !r.ok) { b.disabled = false; alerta('No se pudo resolver: ' + ((r && r.error) || '')); return; }
+        S.pendientes = S.pendientes.filter(function (p) { return p.id !== id; });
+        S.alertasMias = S.alertasMias.filter(function (a) { return a.id !== id; });
+        refrescarBotones(); quitarTarjetas([id]); cargarResumen();
+      });
+    }
+    if (t.closest('[data-reint]')) { S.pend.error = ''; pintarPendientes(); return cargarResumen(); }
+    if (t.closest('[data-saltar]')) { S.pend.error = ''; return cerrarPendientes(); }
+    if (t.closest('[data-cerrar]')) return cerrarPendientes();
+    if ((b = t.closest('[data-cont]')) && !b.disabled) return cerrarPendientes();
+  }
+  function cerrarPendientes() {
+    S.pend.abierto = false; S.pend.obligatorio = false; S.pend.error = '';
+    var w = document.getElementById('chatpPend'); if (w) w.remove();
+    actualizarToast();
+  }
+
+  // Revisa el resumen recién llegado:
+  //   - al entrar (primer resumen de la pestaña): pantalla obligatoria si hay pendientes
+  //   - a media sesión: alerta vencida que hoy no ha tenido Enterado → pantalla obligatoria;
+  //     cualquier otra cosa nueva → aviso flotante (no interrumpe)
+  function revisarPendientes() {
+    if (!cu()) return;
+    if (S.pend.abierto) { S.pendientes.forEach(function (p) { S.vistos[clavePend(p)] = true; }); pintarPendientes(); return; }
+    var nuevos = S.pendientes.filter(function (p) { return !S.vistos[clavePend(p)]; });
+    if (!S.primerRevisado) {
+      S.primerRevisado = true;
+      if (BLOQUEO_ACTIVO && S.pendientes.length) { mostrarPendientes(true); return; }
+    } else if (BLOQUEO_ACTIVO && nuevos.some(function (p) { return p.kind === 'alerta_vencida'; })) { mostrarPendientes(true); return; }
+    if (nuevos.length) { S.toastN = (S.toastN || 0) + nuevos.length; nuevos.forEach(function (p) { S.vistos[clavePend(p)] = true; }); }
+    actualizarToast();
+  }
+  function actualizarToast() {
+    if (S.pend.abierto || !S.pendientes.length || !S.toastN) { quitarToast(); if (!S.pendientes.length) S.toastN = 0; return; }
+    css();
+    var t = document.getElementById('chatpToast');
+    if (!t) {
+      t = document.createElement('div'); t.id = 'chatpToast'; document.body.appendChild(t);
+      t.addEventListener('click', function (ev) {
+        if (ev.target.closest('.cx')) { S.toastN = 0; quitarToast(); return; }
+        mostrarPendientes(false);
+      });
+    }
+    var n = S.pendientes.length;
+    t.style.cursor = 'pointer';
+    t.innerHTML = '<span class="ic">🔔</span><div><b>' + (S.toastN === 1 ? 'Te llegó algo nuevo' : 'Te llegaron ' + S.toastN + ' cosas nuevas') + ' en las bitácoras</b><div style="font-size:11.5px">' + n + ' pendiente' + (n === 1 ? '' : 's') + ' por dar ✓ Enterado</div></div>' +
+      '<button class="rv">Revisar</button><button class="cx" title="Ocultar (siguen en la campana)">×</button>';
+  }
+  function quitarToast() { var t = document.getElementById('chatpToast'); if (t) t.remove(); }
 
   // ── Actividad reciente (todas las bitácoras, solo lectura) ──
   function actividad() {
@@ -597,6 +852,7 @@
     if (S.iniciado) return;
     if (!cu()) return;
     S.iniciado = true;
+    S.email = String(cu().email || '').toLowerCase();
     css();
     inyectarHeader();
     cargarUsuarios().then(cargarResumen).then(function () {
@@ -611,7 +867,18 @@
       cargarResumen();
     }, POLL_MS);
   }
-  setInterval(function () { if (!S.iniciado) arrancar(); }, 2000);
+  // Cerró sesión o entró otro usuario sin recargar: limpiar y volver a empezar (con su pantalla de pendientes)
+  function reiniciar() {
+    cerrarPendientes(); quitarToast(); cerrarCampana(); cerrar(); cerrarActividad();
+    if (S.pollTimer) clearInterval(S.pollTimer);
+    S.iniciado = false; S.primerRevisado = false; S.vistos = {}; S.toastN = 0;
+    S.pendientes = []; S.menciones = []; S.alertasMias = []; S.alertasTodas = []; S.porFolio = {}; S.email = '';
+  }
+  setInterval(function () {
+    var yo = cu();
+    if (S.iniciado && (!yo || String(yo.email || '').toLowerCase() !== S.email)) reiniciar();
+    if (!S.iniciado) arrancar();
+  }, 2000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden && S.iniciado && cu()) cargarResumen(); });
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== 'Escape') return;
@@ -629,6 +896,8 @@
     filtro: function (f) { S.filtro = f; pintarFiltros(); pintarLista(); },
     campana: campana, actividad: actividad, cerrarActividad: cerrarActividad,
     refrescar: cargarResumen,
+    enterado: function (id, b) { return enterado(id, b); },
+    pendientes: function () { mostrarPendientes(false); },
     _acElegir: acElegir, _act: act
   };
 })();
