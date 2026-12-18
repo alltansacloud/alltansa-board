@@ -16,7 +16,8 @@
 (function () {
   'use strict';
   var CHAT_ACTIVO = true;
-  var CHAT_VERSION = '2026-12-18-1200';
+  var CHAT_VERSION = '2026-12-18-1500';
+  var HORAS_EDICION = 24;          // editar: solo autor o Dirección, primeras 24 h (el servidor lo vuelve a validar)
   var BLOQUEO_ACTIVO = true;      // pantalla de pendientes al entrar (dic 2026, opción C de Alex)
   var POLL_MS = 120000;           // resumen (campana + contadores) cada 2 min
   var MAX_TEXTO = 2000;
@@ -31,6 +32,7 @@
     vistos: {},        // pendientes ya mostrados en esta pestaña (para distinguir lo nuevo a media sesión)
     pend: { abierto: false, obligatorio: false, error: '', enviando: {} },
     hilo: null, folio: null, filtro: 'todo', enviando: false,
+    editId: null, editando: false, verHist: {},
     ac: { abierto: false, items: [], idx: 0, inicio: -1 },
     act: { dias: 7, tipo: 'todo', area: '', q: '', datos: null },
     iniciado: false, pollTimer: null
@@ -97,6 +99,12 @@
     var mu = (c.menciones_usuarios || []).map(function (x) { return String(x).toLowerCase(); });
     return mu.indexOf(String(yo.email || '').toLowerCase()) >= 0 || (c.menciones_areas || []).indexOf(yo.area) >= 0;
   }
+  function puedoEditar(c) {
+    var yo = cu(); if (!yo || !c || c._pend) return false;
+    if (Date.now() - c.ts > HORAS_EDICION * 3600e3) return false;
+    return String(c.autor_email || '') === String(yo.email || '').toLowerCase() || yo.area === 'Dirección';
+  }
+  function tagEditado(ts, por) { return ts ? '<span class="chatp-tag chatp-edtag" title="Editado' + (por ? ' por ' + esc(por) : '') + ' · ' + esc(fecha(ts)) + '">✏️ EDITADO</span>' : ''; }
   function totalCampana() { return S.alertasMias.length + S.menciones.length; }
   // ¿Este mensaje me pide "✓ Enterado"? (mención sin Enterado, alerta nueva o alerta vencida sin Enterado de hoy)
   function esPendiente(id) { for (var i = 0; i < S.pendientes.length; i++) if (S.pendientes[i].id === id) return S.pendientes[i]; return null; }
@@ -180,6 +188,18 @@
       '.chatp-ent.sm{padding:2px 9px;font-size:11px}',
       '.chatp-pie .chatp-ent{background:#FBBC04;border-color:#E8A600;color:#1B2A4A;font-weight:700}',
       '.chatp-msg.pendme .chatp-bur{box-shadow:0 0 0 2px #FBBC04;background:#FFFBEA}',
+      // Edición
+      '.chatp-edtag{background:#EEF1F7;color:#6B7A99;cursor:help}',
+      '.chatp-meta .chatp-edbtn{margin-left:auto;border:none;background:none;color:#1a73e8;font-size:11px;cursor:pointer;padding:0 2px}',
+      '.chatp-meta .chatp-edbtn:hover{text-decoration:underline}',
+      '.chatp-hist{margin-top:6px;border-top:1px dashed #DDE1EA;padding-top:5px;font-size:11.5px;color:#6B7A99}',
+      '.chatp-hist div{margin-top:3px;text-decoration:line-through;text-decoration-color:rgba(107,122,153,.5)}',
+      '.chatp-hist b{text-decoration:none;display:inline-block}',
+      '.chatp-edit textarea{width:100%;min-height:70px;resize:vertical;border:1px solid #1a73e8;border-radius:8px;padding:7px;font:inherit;font-size:13px;margin-top:4px}',
+      '.chatp-edit .nota{font-size:10.5px;color:#B06000;margin:4px 0 6px;line-height:1.4}',
+      '.chatp-edit .bt{display:flex;gap:6px;justify-content:flex-end}',
+      '.chatp-edit .bt button{border-radius:7px;padding:4px 12px;font-size:12px;cursor:pointer;border:1px solid #DDE1EA;background:#fff;color:#1B2A4A}',
+      '.chatp-edit .bt .g{background:#1B2A4A;border-color:#1B2A4A;color:#fff;font-weight:700}',
       // Pantalla de pendientes
       '#chatpPend{position:fixed;inset:0;z-index:8995;background:rgba(27,42,74,.72);display:flex;align-items:flex-start;justify-content:center;padding:28px 12px;overflow-y:auto;font-size:13px;color:#1B2A4A}',
       '#chatpPend *{box-sizing:border-box}',
@@ -359,7 +379,7 @@
     if (!cu()) return;
     css(); cerrarCampana();
     folio = String(folio || '').toUpperCase();
-    S.folio = folio; S.filtro = 'todo'; S.hilo = null;
+    S.folio = folio; S.filtro = 'todo'; S.hilo = null; S.editId = null;
     var back = document.getElementById('chatpBack');
     if (!back) {
       back = document.createElement('div'); back.id = 'chatpBack'; back.onclick = cerrar; document.body.appendChild(back);
@@ -369,7 +389,8 @@
     cargarHilo(folio, false);
   }
   function cerrar() {
-    S.folio = null; S.hilo = null;
+    if (S.editId && document.getElementById('chatpEdTxt') && !window.confirm('Estás editando un mensaje. ¿Cerrar sin guardar?')) return;
+    S.folio = null; S.hilo = null; S.editId = null;
     var a = document.getElementById('chatpBack'), b = document.getElementById('chatpDrawer');
     if (a) a.remove(); if (b) b.remove();
   }
@@ -439,6 +460,7 @@
       return;
     }
     var ultimo = C[C.length - 1];
+    var edAnt = document.getElementById('chatpEdTxt'), edVal = edAnt ? edAnt.value : null, scrollAnt = el.scrollTop;
     var html = '', diaAnt = '';
     C.forEach(function (c) {
       var dia = fecha(c.ts, false);
@@ -452,8 +474,11 @@
         '<div class="chatp-bur"><div class="chatp-meta"><b>' + esc(c.autor_nombre) + '</b><span>' + esc(c.autor_area) + '</span><span>· ' + String(new Date(c.ts).getHours()).padStart(2, '0') + ':' + String(new Date(c.ts).getMinutes()).padStart(2, '0') + '</span>' +
           (c.tipo !== 'nota' ? '<span class="chatp-tag" style="background:' + T.bg + ';color:' + T.col + '">' + T.ic + ' ' + T.lbl.toUpperCase() + '</span>' : '') +
           (c.urgente ? '<span class="chatp-tag" style="background:#C0391B;color:#fff">URGENTE</span>' : '') +
-          (c.etapa ? '<span title="Etapa del pedido cuando se escribió">· ' + esc(c.etapa) + '</span>' : '') + '</div>' +
-          '<div class="chatp-txt">' + textoHtml(c.texto) + '</div>' +
+          (c.etapa ? '<span title="Etapa del pedido cuando se escribió">· ' + esc(c.etapa) + '</span>' : '') +
+          (c.editado_ts ? '<span onclick="ChatPedidos._hist(\'' + esc(c.id) + '\')" style="cursor:pointer">' + tagEditado(c.editado_ts, c.editado_por) + '</span>' : '') +
+          (puedoEditar(c) && S.editId !== c.id ? '<button class="chatp-edbtn" title="Puedes editarlo hasta ' + esc(fecha(c.ts + HORAS_EDICION * 3600e3)) + '" onclick="ChatPedidos._editar(\'' + esc(c.id) + '\')">✏️ Editar</button>' : '') + '</div>' +
+          (S.editId === c.id ? cajaEdicion(c) : '<div class="chatp-txt">' + textoHtml(c.texto) + '</div>') +
+          (c.editado_ts && S.verHist[c.id] && c.historial && c.historial.length ? '<div class="chatp-hist"><b>Versiones anteriores:</b>' + c.historial.map(function (v) { return '<div><b>' + esc(v.por || '') + ' · ' + esc(fecha(v.ts)) + ':</b> ' + esc(v.texto) + '</div>'; }).join('') + '<div style="text-decoration:none"><b>Editado por ' + esc(c.editado_por) + ' · ' + esc(fecha(c.editado_ts)) + '</b></div></div>' : '') +
           (pm ? '<div class="chatp-pie" style="margin-top:7px"><span style="color:#B06000;font-weight:700">📌 ' + (pm.kind === 'alerta_vencida' ? 'Alerta vencida: confirma que la sigues viendo' : 'Te mencionaron') + '</span><button class="chatp-ent sm" onclick="ChatPedidos.enterado(\'' + esc(c.id) + '\',this)">✓ Enterado</button></div>' : '') +
           ((c.tipo === 'alerta' && !c._pend) || vis.length || c._pend ? '<div class="chatp-pie">' +
             (c._pend ? '<span>Enviando…</span>' : '') +
@@ -465,7 +490,51 @@
         '</div></div>';
     });
     el.innerHTML = html;
-    el.scrollTop = el.scrollHeight;
+    var ed = document.getElementById('chatpEdTxt');
+    if (ed) { if (edVal !== null) ed.value = edVal; el.scrollTop = scrollAnt; }
+    else el.scrollTop = S.mantenerScroll ? scrollAnt : el.scrollHeight;
+    S.mantenerScroll = false;
+  }
+  // ── Editar (autor o Dirección, primeras 24 h) ─────────
+  function cajaEdicion(c) {
+    var men = (c.menciones_usuarios || []).length + (c.menciones_areas || []).length;
+    return '<div class="chatp-edit"><textarea id="chatpEdTxt" maxlength="' + MAX_TEXTO + '">' + esc(c.texto) + '</textarea>' +
+      '<div class="nota">' + (men ? '⚠ Al guardar, los mencionados tendrán que volver a dar ✓ Enterado. ' : '') + 'El texto anterior queda guardado y el mensaje se marca como editado.' + (c.urgente ? ' No se vuelve a mandar el correo urgente.' : '') + ' Escribe las @menciones completas (ej. @Producción).</div>' +
+      '<div class="bt"><button onclick="ChatPedidos._editarCancelar()">Cancelar</button><button class="g" id="chatpEdOk" onclick="ChatPedidos._editarGuardar()">' + (S.editando ? 'Guardando…' : 'Guardar cambios') + '</button></div></div>';
+  }
+  function comentarioDe(id) { var L = S.hilo ? S.hilo.comentarios : []; for (var i = 0; i < L.length; i++) if (L[i].id === id) return L[i]; return null; }
+  function editar(id) {
+    var c = comentarioDe(id); if (!c) return;
+    if (!puedoEditar(c)) { alerta('Ya no se puede editar: solo el autor o Dirección, y solo durante las primeras ' + HORAS_EDICION + ' h.'); return; }
+    S.editId = id; S.mantenerScroll = true; pintarLista();
+    var t = document.getElementById('chatpEdTxt'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+  }
+  document.addEventListener('keydown', function (ev) {
+    if (ev.target && ev.target.id === 'chatpEdTxt') {
+      if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); editarGuardar(); }
+      else if (ev.key === 'Escape') { ev.stopPropagation(); editarCancelar(); }
+    }
+  }, true);
+  function editarCancelar() { S.editId = null; S.mantenerScroll = true; pintarLista(); }
+  function editarGuardar() {
+    if (S.editando) return;
+    var c = comentarioDe(S.editId); var t = document.getElementById('chatpEdTxt'); if (!c || !t) return;
+    var texto = t.value.trim();
+    if (!texto) { alerta('El mensaje no puede quedar vacío.'); return; }
+    if (texto === c.texto) { editarCancelar(); return; }
+    var men = detectarMenciones(texto);
+    if (men.todos && !S.puedeTodos) { alerta('@todos solo lo puede usar Dirección.'); return; }
+    if (men.todos && c.tipo === 'alerta') { alerta('@todos no se puede usar en alertas: una alerta necesita un responsable específico (persona o área).'); return; }
+    if (c.tipo === 'alerta' && !men.usuarios.length && !men.areas.length) { alerta('Una alerta necesita responsable: deja al menos una mención con @ a la persona o al área.'); return; }
+    S.editando = true; var b = document.getElementById('chatpEdOk'); if (b) { b.disabled = true; b.textContent = 'Guardando…'; }
+    var folio = S.folio;
+    api({ action: 'chat_editar', id: c.id, data: JSON.stringify({ texto: texto, menciones_usuarios: men.usuarios, menciones_areas: men.areas, menciona_todos: men.todos }) }).then(function (r) {
+      S.editando = false;
+      if (!r || !r.ok) { var b2 = document.getElementById('chatpEdOk'); if (b2) { b2.disabled = false; b2.textContent = 'Guardar cambios'; } alerta('No se guardó la edición: ' + ((r && r.error) || 'error desconocido') + '. Tu texto sigue en el cuadro.'); return; }
+      S.editId = null; S.mantenerScroll = true;
+      if (S.folio === folio) cargarHilo(folio, true);
+      cargarResumen();
+    });
   }
 
   // ── Enviar ────────────────────────────────────────────
@@ -566,7 +635,7 @@
     return '<div class="it" data-folio="' + esc(a.folio) + '" style="' + (roja ? 'background:#FFF5F4' : '') + '"><div style="display:flex;gap:6px;align-items:baseline"><b>' + esc(a.folio) + '</b><span style="color:#6B7A99;font-size:11px">' + esc(o ? (o.client || '') : '') + '</span>' +
       '<span style="margin-left:auto;font-size:10.5px;white-space:nowrap">' + diasAbierta(a.ts) + '</span></div>' +
       '<div style="font-size:11.5px;color:#6B7A99;margin:2px 0">' + (a.urgente ? '<b style="color:#C0391B">URGENTE · </b>' : '') + '🔴 ' + esc(a.autor) + ' (' + esc(a.area) + ') → ' + esc([].concat(a.para || [], (a.paraNombres || []).map(function (n) { return '@' + n; })).join(', ')) + '</div>' +
-      '<div style="font-size:12px;line-height:1.35">' + esc(a.texto) + '</div>' +
+      '<div style="font-size:12px;line-height:1.35">' + (a.editado_ts ? tagEditado(a.editado_ts) + ' ' : '') + esc(a.texto) + '</div>' +
       (verResp ? '<div style="font-size:10.5px;margin-top:3px;color:#6B7A99;line-height:1.5">' + detalleAcuses(a) + '</div>'
         : (esPendiente(a.id) ? '<div style="margin-top:5px"><button class="chatp-ent sm" data-ent="' + esc(a.id) + '">✓ Enterado</button>' + (a.vencida ? ' <span style="font-size:10.5px;color:#C0391B">vencida: se pide una vez al día</span>' : '') + '</div>'
           : (a.acusesN ? '<div class="ent-ok">✓ Diste Enterado ' + (a.acusesN > 1 ? a.acusesN + ' veces · última ' : '') + esc(cuando(a.ultAcuse)) + ' · sigue abierta</div>' : ''))) + '</div>';
@@ -603,7 +672,7 @@
       var o = pedidoDe(m.folio);
       return '<div class="it" data-folio="' + esc(m.folio) + '"><div style="display:flex;gap:6px;align-items:baseline"><b>' + esc(m.folio) + '</b><span style="color:#6B7A99;font-size:11px">' + esc(o ? (o.client || '') : '') + '</span><span style="margin-left:auto;color:#6B7A99;font-size:10.5px">' + hace(m.ts) + '</span></div>' +
         '<div style="font-size:11.5px;color:#6B7A99;margin:2px 0">' + (m.urgente ? '<b style="color:#C0391B">URGENTE · </b>' : '') + (TIPOS[m.tipo] || TIPOS.nota).ic + ' ' + esc(m.autor) + ' (' + esc(m.area) + ')</div>' +
-        '<div style="font-size:12px;line-height:1.35">' + esc(m.texto.slice(0, 200)) + '</div>' +
+        '<div style="font-size:12px;line-height:1.35">' + (m.editado_ts ? tagEditado(m.editado_ts) + ' ' : '') + esc(m.texto.slice(0, 200)) + '</div>' +
         '<div style="margin-top:5px"><button class="chatp-ent sm" data-ent="' + esc(m.id) + '">✓ Enterado</button></div></div>';
     }).join('') : '<div style="padding:12px;color:#6B7A99;text-align:center">Sin menciones pendientes.</div>';
     if (S.esDireccion) {
@@ -682,6 +751,7 @@
       '<div class="m"><b class="f">' + esc(p.folio) + '</b><span>' + esc(o ? (o.tipo === 'stk' ? 'Almacén (STK)' : (o.client || '')) : '') + (o && o.desc ? ' · ' + esc(o.desc) : '') + '</span>' +
         '<span class="chatp-tag" style="background:' + T.bg + ';color:' + T.col + '">' + T.ic + ' ' + T.lbl.toUpperCase() + '</span>' +
         (p.urgente ? '<span class="chatp-tag" style="background:#C0391B;color:#fff">URGENTE</span>' : '') +
+        tagEditado(p.editado_ts) +
         (venc ? '<span class="venc-b">⚠ ' + p.dias + ' días abierta</span>' : '') +
         '<span style="margin-left:auto">' + esc(p.autor) + ' · ' + esc(p.area) + ' · ' + esc(cuando(p.ts)) + '</span></div>' +
       '<div class="tx">' + textoHtml(p.texto) + (p.cortado ? ' <i style="color:#6B7A99">… (sigue en la bitácora)</i>' : '') + '</div>' +
@@ -840,6 +910,7 @@
         '<div style="flex:1;min-width:0"><div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span class="fo">' + esc(c.folio) + '</span><span style="color:#6B7A99;font-size:12px">' + esc(o ? (o.tipo === 'stk' ? 'Almacén' : (o.client || '')) : '') + '</span>' +
           (c.tipo !== 'nota' ? '<span class="chatp-tag" style="background:' + T.bg + ';color:' + T.col + '">' + T.ic + ' ' + T.lbl.toUpperCase() + (c.tipo === 'alerta' ? (res ? ' · RESUELTA' : ' · ABIERTA') : '') + '</span>' : '') +
           (c.urgente ? '<span class="chatp-tag" style="background:#C0391B;color:#fff">URGENTE</span>' : '') +
+          tagEditado(c.editado_ts, c.editado_por) +
           '<span style="margin-left:auto;color:#6B7A99;font-size:11px">' + esc(c.autor_nombre) + ' · ' + esc(c.autor_area) + ' · ' + fecha(c.ts) + '</span></div>' +
           '<div class="tx">' + textoHtml(c.texto) + '</div></div></div>';
     });
@@ -869,7 +940,7 @@
   }
   // Cerró sesión o entró otro usuario sin recargar: limpiar y volver a empezar (con su pantalla de pendientes)
   function reiniciar() {
-    cerrarPendientes(); quitarToast(); cerrarCampana(); cerrar(); cerrarActividad();
+    S.editId = null; cerrarPendientes(); quitarToast(); cerrarCampana(); cerrar(); cerrarActividad();
     if (S.pollTimer) clearInterval(S.pollTimer);
     S.iniciado = false; S.primerRevisado = false; S.vistos = {}; S.toastN = 0;
     S.pendientes = []; S.menciones = []; S.alertasMias = []; S.alertasTodas = []; S.porFolio = {}; S.email = '';
@@ -898,6 +969,8 @@
     refrescar: cargarResumen,
     enterado: function (id, b) { return enterado(id, b); },
     pendientes: function () { mostrarPendientes(false); },
-    _acElegir: acElegir, _act: act
+    _acElegir: acElegir, _act: act,
+    _editar: editar, _editarCancelar: editarCancelar, _editarGuardar: editarGuardar,
+    _hist: function (id) { S.verHist[id] = !S.verHist[id]; S.mantenerScroll = true; pintarLista(); }
   };
 })();
