@@ -16,7 +16,7 @@
 (function () {
   'use strict';
   var CHAT_ACTIVO = true;
-  var CHAT_VERSION = '2026-12-18-1500';
+  var CHAT_VERSION = '2026-12-29-1000';
   var HORAS_EDICION = 24;          // editar: solo autor o Dirección, primeras 24 h (el servidor lo vuelve a validar)
   var BLOQUEO_ACTIVO = true;      // pantalla de pendientes al entrar (dic 2026, opción C de Alex)
   var POLL_MS = 120000;           // resumen (campana + contadores) cada 2 min
@@ -347,10 +347,20 @@
     return '<button class="' + claseCampana() + '" title="' + esc(tituloCampana()) + '" onclick="ChatPedidos.campana(event)">🔔<span class="chatp-hn">' + (n || '') + '</span></button>' +
       '<button class="tbtn chatp-abtn" title="Actividad reciente de todas las bitácoras" onclick="ChatPedidos.actividad()">💬</button>';
   }
+  // Solo la 🔔 (para la barra del celular, dic 2026; la Actividad va en el menú "Más")
+  function campanaHtml() {
+    css();
+    var n = totalCampana();
+    return '<button class="' + claseCampana() + '" title="' + esc(tituloCampana()) + '" onclick="ChatPedidos.campana(event)">🔔<span class="chatp-hn">' + (n || '') + '</span></button>';
+  }
   function inyectarHeader() {
     var navs = document.querySelectorAll('[id$="NavBtns"]');
     for (var i = 0; i < navs.length; i++) {
       if (!navs[i].querySelector('.chatp-hbtn')) navs[i].insertAdjacentHTML('afterbegin', headerHtml());
+    }
+    var slots = document.querySelectorAll('.mob-bellslot');
+    for (var j = 0; j < slots.length; j++) {
+      if (!slots[j].querySelector('.chatp-hbtn')) slots[j].innerHTML = campanaHtml();
     }
   }
 
@@ -961,7 +971,7 @@
   // ── API pública ───────────────────────────────────────
   window.ChatPedidos = {
     activo: true, version: CHAT_VERSION,
-    btn: btn, headerHtml: headerHtml,
+    btn: btn, headerHtml: headerHtml, campanaHtml: campanaHtml,
     abrir: abrir, cerrar: cerrar, enviar: enviar, resolver: resolver,
     recargar: function () { if (S.folio) cargarHilo(S.folio, false); },
     filtro: function (f) { S.filtro = f; pintarFiltros(); pintarLista(); },

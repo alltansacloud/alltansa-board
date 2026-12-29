@@ -296,7 +296,8 @@ textarea{resize:vertical;min-height:58px}
   /* Comp fields 1 col */
   .comp-fields{grid-template-columns:1fr}
   /* Modal 1 col */
-  .fg2{grid-template-columns:1fr}
+  .fg2{grid-template-columns:minmax(0,1fr)} /* dic 2026: minmax evita que un texto largo estire el formulario fuera de la pantalla */
+  .fg2>*{min-width:0}
   .fg.full{grid-column:auto}
   .sg{grid-template-columns:1fr}
   /* Tabs visible */
@@ -529,7 +530,164 @@ textarea{resize:vertical;min-height:58px}
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <!-- Bitácora por pedido (PROTOTIPO dic 2026). Para quitarla: borra esta línea y chat.js.
      Si chat.js no existe o falla, el Board funciona igual (los enganches regresan ''). -->
-<script src="chat.js?v=2026-12-18-1500"></script>
+<script src="chat.js?v=2026-12-29-1000"></script>
+<style>
+/* ===================================================================
+   VISTA CELULAR (dic 2026, aprobada por Alex con maquetas). TODO lo de
+   aquí aplica SOLO a pantallas < 768 px; la compu se ve exactamente igual.
+   Etapa 1: barra superior con 🔔 en todos los módulos + menú "Más",
+   barra inferior de máx. 4 módulos + "Más", y Admin compacto.
+   =================================================================== */
+.mob-acts,.mob-kstrip,.mob-fbtn{display:none}
+@media(max-width:767px){
+  .topbar{min-height:54px;padding:7px 10px!important;gap:8px!important}
+  .topbar .mob-oculto{display:none!important}
+  .topbar .topbar-left{min-width:0;flex:1 1 auto!important;overflow:hidden}
+  .topbar .topbar-title{font-size:15px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mob-acts{display:flex;gap:7px;align-items:center;margin-left:auto;flex-shrink:0}
+  .mob-acts .mob-ib,.mob-acts .chatp-hbtn{height:40px;min-width:40px;border-radius:11px;font-size:18px!important;padding:0 9px!important;display:inline-flex;align-items:center;justify-content:center;border:none;background:rgba(255,255,255,.13);color:#fff;cursor:pointer;position:relative;font-family:inherit}
+  .mob-acts .chatp-hbtn .chatp-hn{position:absolute;top:-6px;right:-7px;margin:0;border:2px solid var(--navy);font-size:10.5px}
+  .mob-acts .mob-nuevo{background:var(--red);font-size:24px!important;font-weight:700}
+  .mob-tab-label{font-size:11px}
+  /* Menú "Más" */
+  #mobMasDim{position:fixed;inset:0;background:rgba(27,42,74,.45);z-index:8980}
+  #mobMas{position:fixed;left:0;right:0;bottom:0;max-height:85vh;overflow-y:auto;background:#fff;border-radius:18px 18px 0 0;z-index:8981;padding:8px 14px calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 30px rgba(0,0,0,.2);color:var(--text)}
+  #mobMas .grab{width:40px;height:4px;border-radius:3px;background:#CBD2E0;margin:2px auto 10px}
+  #mobMas h4{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin:8px 4px 8px}
+  #mobMas .mm-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  #mobMas .mm-g{border:1px solid var(--border);border-radius:12px;height:70px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11.5px;font-weight:600;background:#fff;color:var(--text);font-family:inherit;cursor:pointer}
+  #mobMas .mm-g i{font-style:normal;font-size:22px}
+  #mobMas .mm-row{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:0 6px;border:none;border-bottom:1px solid #F0F2F7;background:none;font-size:15px;font-weight:600;color:var(--text);text-align:left;font-family:inherit;cursor:pointer}
+  #mobMas .mm-row i{font-style:normal;font-size:19px;width:28px;text-align:center}
+  #mobMas .mm-row small{margin-left:auto;color:var(--muted);font-weight:500;font-size:12px}
+  #mobMas .mm-row.salir{color:var(--red);border-bottom:none}
+  /* Admin: franja de indicadores */
+  .mob-kstrip{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:9px 12px;margin-bottom:10px;cursor:pointer}
+  .mob-kstrip .k{flex:1;min-width:0}
+  .mob-kstrip .k span{display:block;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mob-kstrip .k b{font-size:15px;white-space:nowrap}
+  .mob-kstrip .chev{color:var(--muted);font-size:12.5px;font-weight:700;white-space:nowrap}
+  #aSR:not(.kpis-on) .kpi-row{display:none!important}
+  #aSR.kpis-on .kpi-row{margin-bottom:10px}
+  /* Admin: filtros en un renglón deslizable + buscador con botón Filtros */
+  #aFiltrosWrap{flex-direction:column;align-items:stretch!important;gap:8px!important}
+  #aFR{flex-wrap:nowrap!important;overflow-x:auto;-webkit-overflow-scrolling:touch;width:100%;padding-bottom:2px}
+  #aFR::-webkit-scrollbar{display:none}
+  #aFR .chip{padding:6px 11px;font-size:12.5px}
+  #aFiltrosWrap .search-bar{flex-wrap:wrap!important;width:100%;gap:8px}
+  #aFiltrosWrap #aSearch{flex:1 1 calc(100% - 118px);min-width:0;height:42px;font-size:14px}
+  #aFiltrosWrap #aMes,#aFiltrosWrap #aAnio,#aFiltrosWrap .btn-lista-precios{display:none}
+  #aC.filtros-on #aFiltrosWrap #aMes,#aC.filtros-on #aFiltrosWrap #aAnio{display:block;flex:1 1 40%!important;height:40px}
+  #aC.filtros-on #aFiltrosWrap .btn-lista-precios{display:block;flex:1 1 100%!important;height:40px}
+  .mob-fbtn{display:inline-flex;align-items:center;gap:5px;height:42px;border:1px solid var(--border);background:#fff;border-radius:10px;padding:0 12px;font-size:13px;font-weight:600;color:var(--navy);font-family:inherit;flex:0 0 auto;cursor:pointer}
+  .mob-fbtn.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .mob-fbtn .n{background:var(--red);color:#fff;border-radius:9px;padding:0 6px;font-size:11px}
+}
+/* Etapa 2 (dic 2026): resto de los módulos, SOLO celular */
+.ct-mob{display:none}
+@media(max-width:767px){
+  /* Indicadores de cada módulo: franja de 1 línea; "Ver ▾" despliega las tarjetas */
+  .stats.mob-stripped:not(.kpis-on),#calKPI.mob-stripped:not(.kpis-on),#ctKpis.mob-stripped:not(.kpis-on){display:none!important}
+  #ctKpisWrap{position:static!important;padding:0!important;background:none!important}
+  #ctKpis.kpis-on{grid-template-columns:1fr 1fr!important;gap:8px!important;margin-bottom:10px}
+  /* Filtros en un solo renglón que se desliza de lado */
+  #pFR,#cFR,#sFR,#sFRTipo,#calFR{flex-wrap:nowrap!important;overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;white-space:nowrap}
+  #pFR::-webkit-scrollbar,#cFR::-webkit-scrollbar,#sFR::-webkit-scrollbar,#sFRTipo::-webkit-scrollbar,#calFR::-webkit-scrollbar{display:none}
+  #pFR .chip,#cFR .chip,#sFR .chip,#sFRTipo .chip,#calFR .chip{flex-shrink:0}
+  #pC .search-bar,#cC .search-bar,#qC .search-bar,#sC .search-bar{width:100%}
+  #pC .search-inp,#cC .search-inp,#qC .search-inp,#ctSearch{width:100%!important;height:42px;font-size:14px}
+  /* Contabilidad: tarjetas en lugar de la tabla */
+  #ctTablaCard{display:none!important}
+  .ct-mob{display:block}
+  #ctFiltros{gap:8px!important}
+  #ctFiltros select{flex:1 1 45%;width:auto!important;height:40px}
+  #ctFiltros .search-wrap{flex:1 1 100%}
+  #ctFiltros label{flex:1 1 auto;font-size:12.5px!important;white-space:normal!important;justify-content:flex-start;text-align:left}
+  #ctFiltros label input{width:auto!important;margin:0;flex:0 0 auto}
+  #ctKStrip{gap:6px}
+  #ctKStrip .k b{font-size:13px}
+  /* Histórico: filtros y referencia de precios plegables */
+  #hFiltPanel .hf-head{cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:0!important}
+  #hFiltPanel .hf-head::after{content:'Ver ▾';font-size:12px;text-transform:none;letter-spacing:0}
+  #hFiltPanel.abierto .hf-head{margin-bottom:10px!important}
+  #hFiltPanel.abierto .hf-head::after{content:'Ocultar ▴'}
+  #hFiltPanel:not(.abierto) > :not(.hf-head){display:none!important}
+  #hFiltPanel{padding:11px 14px!important}
+  #hFiltPanel select,#hFiltPanel input{width:100%!important;min-width:0!important;height:40px}
+  #hFiltPanel > div:nth-child(2) > div{flex:1 1 45%}
+  #hResumen .hr-head{cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:0!important}
+  #hResumen .hr-head::after{content:'Ver ▾';font-size:12px;text-transform:none;letter-spacing:0}
+  #hResumen.abierto .hr-head{margin-bottom:10px!important}
+  #hResumen.abierto .hr-head::after{content:'Ocultar ▴'}
+  #hResumen:not(.abierto) .hr-body{display:none!important}
+  #hResumen .hr-body{display:grid!important;grid-template-columns:1fr 1fr;gap:8px!important}
+  #hResumen .hr-body > div{min-width:0!important}
+}
+/* Celular (dic 2026): ventana de detalle de Contabilidad (partidas, facturación, cobranza, facturas y formularios) */
+@media(max-width:767px){
+  #ctModal{padding:0!important;align-items:flex-end!important}
+  #ctModal .modal{max-width:100%!important;width:100%!important;max-height:94vh!important;border-radius:16px 16px 0 0!important;padding:0!important}
+  #ctModal .modal > div:first-child{padding:14px 12px 0!important}
+  #ctMTitle{font-size:16px!important}
+  #ctMResumen{padding:11px 10px!important}
+  #ctMResumen > div[style*="grid-template-columns"]{grid-template-columns:1fr 1fr!important}
+  #ctFactList div[style*="grid-template-columns"],#ctAbonoList div[style*="grid-template-columns"]{grid-template-columns:1fr 1fr!important}
+  #ctModal [id^="ctMTab"]{padding:8px 10px!important;flex:1 1 0;font-size:12.5px!important}
+  #ctFormFact,#ctFormNC,#ctFormCanc,#ctFormAbono{padding:14px 12px!important}
+  /* Partidas: en lugar de tabla, cada partida en 2 renglones (descripción / cant × precio = importe) */
+  #ctModal .ct-part-wrap{overflow:visible}
+  #ctModal .ct-part-tbl,#ctModal .ct-part-tbl tbody,#ctModal .ct-part-tbl tfoot{display:block;width:100%}
+  #ctModal .ct-part-tbl colgroup,#ctModal .ct-part-tbl thead{display:none}
+  #ctModal .ct-part-tbl tbody tr{display:grid;grid-template-columns:16px auto 1fr auto;grid-template-areas:"n d d d" "n c p i";column-gap:8px;row-gap:3px;padding:9px 0;border-top:1px solid var(--border)}
+  #ctModal .ct-part-tbl tbody tr:first-child{border-top:none}
+  #ctModal .ct-part-tbl tbody td{display:block;padding:0!important;border:none!important;text-align:left}
+  #ctModal .ct-part-tbl tbody td:nth-child(1){grid-area:n}
+  #ctModal .ct-part-tbl tbody td:nth-child(2){grid-area:d}
+  #ctModal .ct-part-tbl tbody td:nth-child(3){grid-area:c;color:var(--muted)}
+  #ctModal .ct-part-tbl tbody td:nth-child(3)::after{content:' ×'}
+  #ctModal .ct-part-tbl tbody td:nth-child(4){grid-area:p;text-align:left;color:var(--muted)}
+  #ctModal .ct-part-tbl tbody td:nth-child(5){grid-area:i;text-align:right}
+  #ctModal .ct-part-tbl tfoot tr{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:4px 0}
+  #ctModal .ct-part-tbl tfoot td{display:block;padding:0!important;border:none!important}
+  #ctModal .ct-part-tbl tfoot td:first-child{text-align:left!important}
+  #ctModal .ct-part-tbl tfoot tr:first-child{border-top:2px solid var(--navy);padding-top:8px;margin-top:4px}
+  #ctModal .ct-part-tbl tfoot tr.sep{border-top:1px dashed var(--border);padding-top:8px;margin-top:4px}
+}
+/* Barra de avance (Producción y Compras en celular) */
+.mc-bar{height:6px;background:var(--navy-pale);border-radius:4px;margin-top:7px;overflow:hidden}
+.mc-bar i{display:block;height:100%;background:#34A853;border-radius:4px}
+.mc-stg{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;margin-top:4px;color:var(--muted)}
+.mc-stg b{color:var(--text)}
+.mc-chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
+.mc-chip{font-size:11px;font-weight:700;border-radius:7px;padding:2px 7px;white-space:nowrap}
+.mc-money{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:7px}
+.mc-money div{background:var(--gray-bg);border-radius:7px;padding:5px 7px;min-width:0}
+.mc-money .l{display:block;font-size:9.5px;color:var(--muted);text-transform:uppercase;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-money b{font-size:13px;white-space:nowrap}
+.mc-money small{display:block;font-size:10px;color:var(--muted)}
+/* Tarjeta compacta de celular (solo se pinta en celular) */
+.mc-hint{font-size:11.5px;color:var(--muted);margin:0 2px 7px}
+.mc{background:#fff;border:1px solid var(--border);border-left:5px solid #B8C0D0;border-radius:11px;padding:9px 11px;margin-bottom:7px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.mc-r{border-left-color:#C0391B}.mc-o{border-left-color:#E8710A}.mc-y{border-left-color:#FBBC04}.mc-g{border-left-color:#34A853}.mc-x{border-left-color:#B8C0D0}.mc-stk{border-left-color:var(--stk)}
+.mc.open{box-shadow:0 4px 16px rgba(27,42,74,.15);border-color:#C6D0E3}
+.mc-r1{display:flex;align-items:center;gap:6px;flex-wrap:wrap;row-gap:4px}
+.mc-fo{font-weight:800;font-size:14.5px;color:var(--navy);white-space:nowrap}
+.mc-st{margin-left:auto;font-size:11.5px;font-weight:700;border-radius:10px;padding:2px 8px;white-space:nowrap}
+.mc-st-r{background:#FCE8E6;color:#C0391B}.mc-st-o{background:#FEEFE3;color:#B3530A}.mc-st-y{background:#FEF7E0;color:#B06000}.mc-st-g{background:#E6F4EA;color:#137333}.mc-st-x{background:#F1F3F4;color:#5F6368}
+.mc-cli{font-weight:700;font-size:14px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-r3{display:flex;gap:8px;align-items:baseline;margin-top:2px}
+.mc-sub{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.mc-tot{font-weight:800;font-size:14px;white-space:nowrap;color:var(--text)}
+.mc-badges{margin-top:2px}
+.mc-det{display:none;cursor:default;margin-top:9px;padding-top:9px;border-top:1px dashed var(--border)}
+.mc.open .mc-det{display:block}
+.mc-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+.mc-grid .l{display:block;font-size:10px;color:var(--muted);text-transform:uppercase;font-weight:700;letter-spacing:.3px}
+.mc-grid .v{font-size:13px;font-weight:600;color:var(--text)}
+.mc-grid .full{grid-column:1/-1}
+.mc-acts{display:flex;gap:6px;margin-top:11px;flex-wrap:wrap}
+.mc-acts .tbtn-white{flex:1 1 0;min-height:42px;font-size:12.5px;font-weight:600;padding:0 6px;white-space:nowrap;justify-content:center}
+</style>
 </head>
 <body>
 
@@ -584,11 +742,12 @@ textarea{resize:vertical;min-height:58px}
     <div id="aC" class="hidden">
       <div id="aSR"></div>
       <!-- dic 2026: chips (con conteo) + buscador en el mismo bloque; si no caben en una línea, se acomodan en dos -->
-      <div style="display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:10px">
+      <div id="aFiltrosWrap" style="display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:10px">
         <div class="filters" id="aFR" style="margin-bottom:0;flex:1 1 auto;flex-wrap:wrap;gap:6px"></div>
         <div id="aStatsOps" style="display:none"></div>
       <div class="search-bar" style="flex-wrap:wrap;margin-bottom:0;flex:0 1 auto">
         <input class="search-inp" id="aSearch" type="text" placeholder="Buscar cliente, folio o modelo..." oninput="onASearch()" autocomplete="off">
+        <button type="button" class="mob-fbtn" id="aFiltBtn" onclick="toggleMobFiltros()">⚙ Filtros</button>
         <button class="search-clear" id="aSearchClear" onclick="clearASearch()" style="display:none">✕</button>
         <span class="search-count" id="aSearchCount"></span>
         <select id="aMes" onchange="renderAS();renderAT()" style="width:auto;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;min-width:110px;flex:0 0 auto">
@@ -612,7 +771,7 @@ textarea{resize:vertical;min-height:58px}
           <option value="27">2027</option>
           <option value="28">2028</option>
         </select>
-        <button onclick="abrirListaPrecios()" style="flex:0 0 auto;font-size:13px;padding:7px 14px;background:var(--navy);color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.15)">📋 Lista de precios</button>
+        <button class="btn-lista-precios" onclick="abrirListaPrecios()" style="flex:0 0 auto;font-size:13px;padding:7px 14px;background:var(--navy);color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.15)">📋 Lista de precios</button>
       </div>
       </div>
       <!-- Desktop table -->
@@ -1122,9 +1281,9 @@ textarea{resize:vertical;min-height:58px}
   <div class="main">
     <div id="hUBar" class="user-bar"></div>
     <div id="hC">
-      <!-- Filtros -->
-      <div style="background:#F8F9FC;border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:14px">
-        <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Filtros</div>
+      <!-- Filtros (en celular se pliegan: tocar "Filtros" para abrir) -->
+      <div id="hFiltPanel" style="background:#F8F9FC;border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:14px">
+        <div class="hf-head" onclick="if(isMobile())document.getElementById('hFiltPanel').classList.toggle('abierto')" style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Filtros</div>
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
           <div>
             <div style="font-size:11px;font-weight:600;color:var(--muted);margin-bottom:4px">Fluido</div>
@@ -1285,11 +1444,12 @@ textarea{resize:vertical;min-height:58px}
   <div id="ctLB" class="loading-box"><div class="spinner"></div><p>Cargando contabilidad...</p></div>
   <div id="ctC" class="hidden" style="padding:16px;max-width:1800px;margin:0 auto">
     <!-- KPIs sticky -->
-    <div style="position:sticky;top:46px;z-index:9;background:#F0F2F5;padding:12px 0 8px;margin-bottom:4px">
+    <div id="ctKpisWrap" style="position:sticky;top:46px;z-index:9;background:#F0F2F5;padding:12px 0 8px;margin-bottom:4px">
+      <div id="ctKStrip" class="mob-kstrip" onclick="toggleMobStats('ctKpis')"></div>
       <div id="ctKpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px"></div>
     </div>
     <!-- Filtros: fila 1 dropdowns + buscador + checkbox en una sola línea -->
-    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;margin-top:4px">
+    <div id="ctFiltros" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;margin-top:4px">
       <select id="ctFiltroMes" onchange="renderContab()" style="padding:7px 10px;border:1px solid var(--border);border-radius:8px;font-size:13px;color:var(--text);width:180px">
         <option value="">Todos los meses</option>
       </select>
@@ -1312,8 +1472,10 @@ textarea{resize:vertical;min-height:58px}
       </label>
       <button onclick="openCtClientes()" title="Catálogo de clientes (solo lectura)" style="margin-left:auto;background:#fff;border:1px solid var(--border);color:var(--navy);padding:7px 14px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap">👥 Clientes</button>
     </div>
+    <!-- Celular (dic 2026): tarjetas en lugar de la tabla -->
+    <div id="ctMobileCards" class="ct-mob"></div>
     <!-- Tabla -->
-    <div class="card">
+    <div class="card" id="ctTablaCard">
       <div style="overflow-x:auto;overflow-y:auto;max-height:calc(100vh - 320px)">
         <table style="width:100%;border-collapse:separate;border-spacing:0">
           <thead>
@@ -1956,6 +2118,7 @@ function ini(n){return n.split(' ').slice(0,2).map(w=>w[0]).join('').toUpperCase
 // (CHAT_ACTIVO=false) o truena — el Board sigue exactamente igual.
 function chatBtn(o){try{return(o&&window.ChatPedidos&&window.ChatPedidos.activo)?window.ChatPedidos.btn(o):'';}catch(e){return '';}}
 function chatHeaderBtns(){try{return(window.ChatPedidos&&window.ChatPedidos.activo)?window.ChatPedidos.headerHtml():'';}catch(e){return '';}}
+function chatBellBtn(){try{return(window.ChatPedidos&&window.ChatPedidos.activo&&window.ChatPedidos.campanaHtml)?window.ChatPedidos.campanaHtml():'';}catch(e){return '';}} // 🔔 sola, para la barra del celular
 
 function today(){
   const n=new Date();
@@ -3491,6 +3654,14 @@ function renderAS(){
   const mesNom=meses[new Date().getMonth()]+' '+String(new Date().getFullYear()).slice(2);
 
   document.getElementById('aSR').innerHTML=
+    // Celular (dic 2026): franja de 1 línea con los 3 números principales; "Ver ▾" despliega las 5 tarjetas.
+    // Usa las MISMAS variables que las tarjetas, así nunca puede decir otra cosa. En la compu está oculta.
+    '<div class="mob-kstrip" onclick="toggleMobKpis()">'+
+      '<div class="k"><span>Ventas '+mesNom+'</span><b>'+(ventasMes>0?fm(ventasMes):'—')+'</b></div>'+
+      '<div class="k"><span>Por facturar</span><b style="color:#E37400">'+(porFacturarAdmin>0?fm(porFacturarAdmin):'—')+'</b></div>'+
+      '<div class="k"><span>Cartera</span><b style="color:#C0391B">'+(car>0?fm(car):'—')+'</b></div>'+
+      '<div class="chev">'+(window._mobKpisOn?'Ocultar ▴':'Ver ▾')+'</div>'+
+    '</div>'+
     // ── Fila 1: KPIs financieros del mes ──
     '<div class="kpi-row">'+
       '<div class="stat stat-mes">'+
@@ -3527,6 +3698,7 @@ function renderAS(){
   const statsOpsEl = document.getElementById('aStatsOps');
   if(statsOpsEl){statsOpsEl.innerHTML='';statsOpsEl.style.display='none';}
   renderAF(); // los conteos dependen del filtro Mes/Año, que llama a renderAS()
+  mobFiltBadge();
 }
 
 // FUENTE ÚNICA del filtro de Administración (dic 2026): la usan la tabla
@@ -3670,51 +3842,86 @@ function renderAT(){
 }
 
 function renderAMobile(fl){
+  // Celular (dic 2026): tarjeta compacta de 3 líneas; al tocarla se abre con el
+  // detalle y los botones (mismos datos y mismas reglas de permiso que antes).
   const el=document.getElementById('aMobileCards');
   if(!fl.length){el.innerHTML='<div class="empty">No hay pedidos</div>';return;}
-  el.innerHTML=fl.map(o=>{
+  const abiertos=window._aMobAbiertos||(window._aMobAbiertos={});
+  el.innerHTML='<div class="mc-hint">'+fl.length+' pedido'+(fl.length===1?'':'s')+' · toca uno para ver detalle y acciones</div>'+fl.map(o=>{
     const sem=gSem(o);const isSTK=o.tipo==='stk';
     const isFromStock=!isSTK&&!!(o.from_stock&&(parseInt(o.qty_produccion)||0)===0);
     const tieneAlmacenAdmin=!isSTK&&!!(o.from_stock&&parseInt(o.qty_almacen||0)>0);
     const t=totalPedido(o);
-    return'<div class="m-card'+(isSTK?' stk-row':'')+'">'+
-      '<div class="m-card-header">'+
-        '<div class="m-card-folio-wrap">'+
-          '<span class="'+(isSTK?'folio-stk':'folio')+'" style="cursor:pointer" onclick="openHistDetail(\''+o.id+'\')">'+(o.folio||'—')+'</span>'+chatBtn(o)+
-          (isSTK?stkBadge():'')+
+    const col=sem.cls.indexOf('sem-r')>=0?'r':sem.cls.indexOf('sem-o')>=0?'o':sem.cls.indexOf('sem-y')>=0?'y':sem.cls.indexOf('sem-g')>=0?'g':'x';
+    const lbl=/^\d+d$/.test(sem.lbl)?'Entrega en '+sem.lbl.replace('d',' d'):sem.lbl;
+    const qty=o.qty||1;
+    const espec=(o.fluido||o.capacidad_litros||o.material)?((o.fluido||'')+(o.capacidad_litros?' · '+o.capacidad_litros+'L':'')+(o.presion_psi?' · '+o.presion_psi+' psi':'')+(o.material?' · '+o.material:'')):'';
+    const acciones=
+      (isFromStock&&embarqueHabilitado(o).ok&&!(o.prod_stages&&o.prod_stages.embarque&&o.prod_stages.embarque.done)&&canEmbarque()?
+        '<button class="tbtn-white" onclick="confirmarEmbarqueStock(\''+o.id+'\')" style="flex:1 1 100%;background:#E6F4EA;color:#137333;border-color:#34A853">🚚 Confirmar embarque</button>':'')+
+      (canNuevo()||(isSTK&&canNuevoStk())?'<button class="tbtn-white" onclick="openEdit(\''+o.id+'\')" style="background:var(--navy);color:#fff;border-color:var(--navy)">✏️ Editar</button>':'')+
+      (canIngenieria()&&!isDir()&&!['closed','cancelado','stk_done'].includes(gSt(o))?'<button class="tbtn-white" onclick="openEdit(\''+o.id+'\')" style="color:#1a73e8;border-color:#1a73e8">✔ Autorizar</button>':'')+
+      (isDir()&&gSt(o)!=='cancelado'?'<button class="tbtn-white" onclick="cancelarPedido(\''+o.id+'\')" style="color:#854F0B">🚫 Cancelar</button>':'')+
+      (isDir()?'<button class="tbtn-white" onclick="delOrder(\''+o.id+'\')" style="color:var(--red);flex:0 0 46px">🗑️</button>':'');
+    return'<div class="mc mc-'+(isSTK?'stk':col)+(abiertos[o.id]?' open':'')+'" data-id="'+o.id+'" onclick="toggleMcCard(this)">'+
+      '<div class="mc-r1"><span class="mc-fo">'+(o.folio||'—')+'</span>'+chatBtn(o)+(isSTK?stkBadge():'')+'<span class="mc-st mc-st-'+col+'">'+(col==='r'?'● ':'')+lbl+'</span></div>'+
+      '<div class="mc-cli">'+(isSTK?'STK interno':o.client||'—')+'</div>'+
+      '<div class="mc-r3"><span class="mc-sub">'+(o.desc||'—')+' · '+qty+' ud'+(qty==1?'':'s')+(o.deadline?' · '+fd(o.deadline):'')+'</span>'+(isSTK?'':'<span class="mc-tot">'+fm(t)+'</span>')+'</div>'+
+      (badgesIncluye(o)?'<div class="mc-badges">'+badgesIncluye(o)+'</div>':'')+
+      '<div class="mc-det" onclick="event.stopPropagation()">'+
+        '<div class="mc-grid">'+
+          (espec?'<div class="full"><span class="l">Especificaciones</span><span class="v">'+espec+'</span></div>':'')+
+          '<div><span class="l">Cantidad</span><span class="v">'+qty+' uds</span>'+(tieneAlmacenAdmin?' <span class="badge" style="background:#E6F4EA;color:#137333;font-size:9px;display:inline-flex;white-space:nowrap">📦 '+o.qty_almacen+' almacén</span>':'')+'</div>'+
+          '<div><span class="l">Total</span><span class="v">'+(isSTK?'—':fm(t)+' <span style="font-size:10px;color:var(--muted);font-weight:400">+ IVA</span>')+'</span>'+(isSTK?'':desgloseMontosHtml(o))+'</div>'+
+          '<div><span class="l">Entrega</span><span class="v">'+(o.deadline?fd(o.deadline):'—')+'</span></div>'+
+          '<div><span class="l">Anticipo</span><span class="v">'+(isSTK?'N/A':(o.anticipo_status||'Pendiente'))+'</span></div>'+
+          '<div><span class="l">Finiquito</span><span class="v">'+(isSTK?'N/A':(o.finiquito||'Pendiente'))+'</span></div>'+
         '</div>'+
-        '<div class="sem-wrap"><span class="sem '+sem.cls+'"></span><span style="font-size:11px">'+sem.lbl+'</span></div>'+
-      '</div>'+
-      '<div class="m-card-body">'+
-        '<div class="m-card-field"><span class="m-card-label">Cliente</span><span class="m-card-val">'+(isSTK?'STK interno':o.client||'—')+'</span></div>'+
-        '<div class="m-card-field"><span class="m-card-label">Modelo</span><span class="m-card-val">'+(o.desc||'—')+badgesIncluye(o)+'</span></div>'+
-        (o.fluido||o.capacidad_litros||o.material?'<div class="m-card-field"><span class="m-card-label">Especificaciones</span><span class="m-card-val" style="font-size:11px">'+(o.fluido||'')+(o.capacidad_litros?' · '+o.capacidad_litros+'L':'')+(o.presion_psi?' · '+o.presion_psi+' psi':'')+(o.material?' · '+o.material:'')+(o.acabado?' · '+o.acabado:'')+'</span></div>':'')+
-        '<div class="m-card-field"><span class="m-card-label">Cantidad</span><span class="m-card-val" style="font-weight:700;color:var(--navy)">'+(o.qty||1)+' uds</span>'+(tieneAlmacenAdmin?' <span class="badge" style="background:#E6F4EA;color:#137333;font-size:9px;display:inline-flex;white-space:nowrap">📦 '+o.qty_almacen+' almacén'+(parseInt(o.qty_produccion)>0?' / '+o.qty_produccion+' prod':'')+'</span>':'')+'</div>'+
-        '<div class="m-card-field"><span class="m-card-label">Total</span><span class="m-card-val">'+(isSTK?'—':fm(t)+desgloseMontosHtml(o))+'</span>'+(isSTK?'':'<span style="font-size:10px;color:var(--muted);font-style:italic">+ IVA</span>')+'</div>'+
-        '<div class="m-card-field"><span class="m-card-label">Entrega</span><span class="m-card-val">'+(o.deadline?fd(o.deadline):'—')+'</span></div>'+
-        '<div class="m-card-field"><span class="m-card-label">Anticipo</span><span class="m-card-val">'+(isSTK?'N/A':(o.anticipo_status||'Pendiente'))+'</span></div>'+
-        '<div class="m-card-field"><span class="m-card-label">Finiquito</span><span class="m-card-val">'+(isSTK?'N/A':(o.finiquito||'Pendiente'))+'</span></div>'+
-      '</div>'+
-      '<div class="m-card-actions">'+
-        (isFromStock&&embarqueHabilitado(o).ok&&!(o.prod_stages&&o.prod_stages.embarque&&o.prod_stages.embarque.done)&&canEmbarque()?
-          '<button class="tbtn-white" onclick="confirmarEmbarqueStock(\''+o.id+'\')" style="flex:2;background:#E6F4EA;color:#137333;border-color:#34A853">🚚 Confirmar embarque</button>':'')+
-        (canNuevo()||(isSTK&&canNuevoStk())?'<button class="tbtn-white" onclick="openEdit(\''+o.id+'\')" style="flex:1">✏️ Editar</button>':'')+
-        (canIngenieria()&&!isDir()&&!['closed','cancelado','stk_done'].includes(gSt(o))?'<button class="tbtn-white" onclick="openEdit(\''+o.id+'\')" style="flex:1;color:#1a73e8;border-color:#1a73e8">✔ Autorizar</button>':'')+
-        (isDir()&&gSt(o)!=='cancelado'?'<button class="tbtn-white" onclick="cancelarPedido(\''+o.id+'\')" style="color:#854F0B">🚫 Cancelar</button>':'')+
-        (isDir()?'<button class="tbtn-white" onclick="delOrder(\''+o.id+'\')" style="color:var(--red)">🗑️</button>':'')+
+        '<div class="mc-acts"><button class="tbtn-white" onclick="openHistDetail(\''+o.id+'\')">📄 Detalle</button>'+acciones+'</div>'+
       '</div>'+
     '</div>';
   }).join('');
 }
+// Celular: color del borde y texto del semáforo (misma regla gSem para todos los módulos)
+function mcColor(sem){return sem.cls.indexOf('sem-r')>=0?'r':sem.cls.indexOf('sem-o')>=0?'o':sem.cls.indexOf('sem-y')>=0?'y':sem.cls.indexOf('sem-g')>=0?'g':'x';}
+function mcLbl(sem){return /^\d+d$/.test(sem.lbl)?'Entrega en '+sem.lbl.replace('d',' d'):sem.lbl;}
+// Celular: franja de 1 línea con algunos indicadores del módulo. Lee los números de las MISMAS
+// tarjetas recién pintadas (no recalcula nada), así nunca puede decir otra cosa. En la compu no se ve.
+function mobStripStats(id,idxs){
+  const el=document.getElementById(id);if(!el)return;
+  el.classList.add('mob-stripped');
+  const on=!!(window._mobStatsOn&&window._mobStatsOn[id]);
+  el.classList.toggle('kpis-on',on);
+  let st=document.getElementById(id+'_strip');
+  if(!st){st=document.createElement('div');st.id=id+'_strip';st.className='mob-kstrip';st.onclick=function(){toggleMobStats(id);};el.parentNode.insertBefore(st,el);}
+  const cards=Array.from(el.children);
+  st.innerHTML=idxs.map(i=>cards[i]).filter(Boolean).map(c=>{
+    const l=c.querySelector('.stat-label,.stat-mini-label'),v=c.querySelector('.stat-val,.stat-mini-val');
+    if(!l||!v)return '';
+    return '<div class="k"><span>'+escHtml(l.textContent.trim())+'</span><b style="color:'+(v.style.color||getComputedStyle(v).color)+'">'+escHtml(v.textContent.trim())+'</b></div>';
+  }).join('')+'<div class="chev">'+(on?'Ocultar ▴':'Ver ▾')+'</div>';
+}
+function toggleMobStats(id){
+  const m=window._mobStatsOn||(window._mobStatsOn={});m[id]=!m[id];
+  const el=document.getElementById(id);if(el)el.classList.toggle('kpis-on',m[id]);
+  const st=document.getElementById(id==='ctKpis'?'ctKStrip':id+'_strip');
+  const ch=st&&st.querySelector('.chev');if(ch)ch.textContent=m[id]?'Ocultar ▴':'Ver ▾';
+}
+function toggleMcCard(el){
+  const id=el.getAttribute('data-id');const ab=window._aMobAbiertos||(window._aMobAbiertos={});
+  if(el.classList.toggle('open'))ab[id]=1;else delete ab[id];
+}
 
 // ===== MODAL ADMIN =====
-function toggleNuevoDropdown(){
+function toggleNuevoDropdown(desde){
   const menu=document.getElementById('aNuevoDropdownMenu');
   const abriendo=menu.classList.contains('hidden');
   if(abriendo){
-    const r=document.getElementById('aNuevoBtn').getBoundingClientRect();
+    // desde = botón "+" del celular (dic 2026); en la compu se usa "+ Pedido ▾" como siempre
+    const ref=(desde&&desde.getBoundingClientRect)?desde:document.getElementById('aNuevoBtn');
+    const r=ref.getBoundingClientRect();
     menu.style.top=(r.bottom+4)+'px';
-    menu.style.left=r.left+'px';
+    menu.style.left=Math.max(8,Math.min(r.left,window.innerWidth-190))+'px';
   }
   menu.classList.toggle('hidden');
 }
@@ -4948,6 +5155,7 @@ function renderCalKPI(){
     '<div class="stat-mini" style="'+box+';border-top-color:#1a73e8"><div><div class="stat-mini-label" style="'+lbl+'">Documental pendiente</div><div class="stat-mini-val" style="'+val+';color:#1a73e8">'+s.pendDoc+'</div></div></div>'+
     (s.conNC>0?'<div class="stat-mini" style="'+box+';border-top-color:#C0391B"><div><div class="stat-mini-label" style="'+lbl+'">⚠ Con NC abierta</div><div class="stat-mini-val" style="'+val+';color:#C0391B">'+s.conNC+'</div></div></div>':'')+
     '<div class="stat-mini" style="'+box+';border-top-color:#137333"><div><div class="stat-mini-label" style="'+lbl+'">✓ Liberados</div><div class="stat-mini-val" style="'+val+';color:#137333">'+s.liberados+'</div></div></div>';
+  mobStripStats('calKPI',[0,1,2]); // celular: En cola · Listas · Documental
 }
 
 function renderCalFR(){
@@ -5103,16 +5311,18 @@ function buildCalCard(o){
 
   const rechazarBtn='<button class="ing-btn" style="background:#C0391B;color:#fff" onclick="abrirRechazoCalidad(\''+oid+'\')">❌ Rechazar</button>';
 
-  return '<div class="ing-card">'+
-    '<div class="ing-card-header">'+
-      '<div style="display:flex;align-items:center;gap:8px">'+
-        '<span class="ing-folio">'+folio+'</span>'+chatBtn(o)+
-        '<span style="font-size:13px;font-weight:600;color:var(--text)">'+escHtml(o.client||'—')+'</span>'+
-      '</div>'+
-      '<span class="badge" style="background:'+et.bg+';color:'+et.col+';font-size:11px;white-space:nowrap">'+et.lbl+'</span>'+
+  // Celular (dic 2026): tarjeta compacta; al tocarla se abren las acciones de siempre.
+  const ncAb=(o.calidad_no_conformidades||[]).find(n=>!n.resuelto);
+  const key='q:'+o.id;const ab=window._aMobAbiertos||(window._aMobAbiertos={});
+  return '<div class="mc'+(ncAb?' mc-r':docOk?' mc-g':' mc-y')+(ab[key]?' open':'')+'" data-id="'+key+'" onclick="toggleMcCard(this)">'+
+    '<div class="mc-r1"><span class="mc-fo">'+folio+'</span>'+chatBtn(o)+'<span class="mc-st" style="background:'+et.bg+';color:'+et.col+'">'+et.lbl+'</span></div>'+
+    '<div class="mc-cli">'+escHtml(o.client||'—')+'</div>'+
+    '<div class="mc-r3"><span class="mc-sub">'+(o.desc||'—')+' · '+(o.qty?o.qty+' uds':'—')+(o.fluido?' · '+o.fluido:'')+'</span></div>'+
+    '<div class="mc-chips">'+(ncAb?'<span class="mc-chip" style="background:#FCE8E6;color:#C0391B">⚠ NC abierta</span>':'')+
+      '<span class="mc-chip" style="background:'+(docOk?'#E6F4EA;color:#137333':'#F1F3F4;color:#5F6368')+'">📄 '+escHtml(docLabel)+(docOk?' ✓':' pendiente')+'</span></div>'+
+    '<div class="mc-det" onclick="event.stopPropagation()">'+
+      '<div class="ing-actions" style="align-items:center;flex-wrap:wrap;gap:8px">'+aprobarBtn+docSel+docBtn+rechazarBtn+'</div>'+
     '</div>'+
-    '<div class="ing-specs">'+specsHtml+'</div>'+
-    '<div class="ing-actions" style="margin-top:10px;align-items:center">'+aprobarBtn+docSel+docBtn+rechazarBtn+'</div>'+
   '</div>';
 }
 
@@ -6971,6 +7181,7 @@ function renderPS(){
     '<div class="stat"><div class="stat-label">Completados</div><div class="stat-val">'+comp.length+'</div></div>'+
     '<div class="stat s-red"><div class="stat-label">En riesgo</div><div class="stat-val">'+rie+'</div></div>'+
     (nuevas>0?'<div class="stat s-purple"><div class="stat-label">🔔 Nuevas órdenes</div><div class="stat-val">'+nuevas+'</div></div>':'');
+  mobStripStats('pSR',[2,3,5]); // celular: En proceso · Sin iniciar · En riesgo
 }
 
 function renderPF(){
@@ -7111,29 +7322,35 @@ function renderPT(){
 }
 
 function renderPMobile(fl){
+  // Celular (dic 2026): tarjeta compacta con barra de avance; al tocarla se abre con el detalle y "Editar etapas".
   const el=document.getElementById('pMobileCards');
   if(!fl.length){el.innerHTML='<div class="empty">No hay órdenes</div>';return;}
-  el.innerHTML=fl.map(o=>{
+  const ab=window._aMobAbiertos||(window._aMobAbiertos={});
+  el.innerHTML='<div class="mc-hint">'+fl.length+' orden'+(fl.length===1?'':'es')+' · toca una para ver detalle</div>'+fl.map(o=>{
     const sem=gSem(o);const et=gEtapa(o);const isSTK=o.tipo==='stk';
     const isFromStock=!!(o.from_stock&&(parseInt(o.qty_produccion)||0)===0);
-    return'<div class="m-card'+(isSTK?' stk-row':'')+'">'+
-      '<div class="m-card-header">'+
-        '<div class="m-card-folio-wrap">'+
-          '<span class="'+(isSTK?'folio-stk':'folio')+'">'+(o.folio||'—')+'</span>'+chatBtn(o)+
-          (isSTK?stkBadge():'')+
+    const col=mcColor(sem);const lbl=mcLbl(sem);
+    const ps=o.prod_stages||{};
+    const hechas=PROD_STAGES.filter(st=>ps[st.key]&&ps[st.key].done).length;
+    const pct=Math.round(hechas/PROD_STAGES.length*100);
+    const qty=o.qty||1;
+    const espec=(o.fluido||o.capacidad_litros||o.material)?((o.fluido||'')+(o.capacidad_litros?' · '+o.capacidad_litros+'L':'')+(o.presion_psi?' · '+o.presion_psi+' psi':'')+(o.material?' · '+o.material:'')):'';
+    const key='p:'+o.id;
+    return'<div class="mc mc-'+(isSTK?'stk':col)+(ab[key]?' open':'')+'" data-id="'+key+'" onclick="toggleMcCard(this)">'+
+      '<div class="mc-r1"><span class="mc-fo">'+(o.folio||'—')+'</span>'+chatBtn(o)+(isSTK?stkBadge():'')+'<span class="mc-st mc-st-'+col+'">'+(col==='r'?'● ':'')+lbl+'</span></div>'+
+      '<div class="mc-cli">'+(isSTK?'STK interno':o.client||'—')+'</div>'+
+      '<div class="mc-r3"><span class="mc-sub">'+(o.desc||'—')+' · '+qty+' ud'+(qty==1?'':'s')+(o.deadline?' · entrega '+fd(o.deadline):'')+'</span></div>'+
+      (isFromStock
+        ?'<div class="mc-stg" style="margin-top:6px"><span style="color:#5E35B1;font-weight:700">📦 Surtido por almacén</span></div>'
+        :'<div class="mc-bar"><i style="width:'+pct+'%"></i></div><div class="mc-stg"><span>Etapa: <b style="color:'+et.col+'">'+et.lbl+'</b></span><span>'+hechas+' de '+PROD_STAGES.length+'</span></div>')+
+      '<div class="mc-det" onclick="event.stopPropagation()">'+
+        '<div class="mc-grid">'+
+          (espec?'<div class="full"><span class="l">Especificaciones</span><span class="v">'+espec+'</span></div>':'')+
+          '<div><span class="l">Cantidad</span><span class="v">'+qty+' uds</span></div>'+
+          '<div><span class="l">Entrega</span><span class="v">'+(o.deadline?fd(o.deadline):'—')+'</span></div>'+
+          (badgesIncluye(o)?'<div class="full">'+badgesIncluye(o)+'</div>':'')+
         '</div>'+
-        '<div class="sem-wrap"><span class="sem '+sem.cls+'"></span><span style="font-size:11px">'+sem.lbl+'</span></div>'+
-      '</div>'+
-      '<div class="m-card-body">'+
-        '<div class="m-card-field"><span class="m-card-label">Ref/Cliente</span><span class="m-card-val">'+(isSTK?'STK interno':o.client||'—')+'</span></div>'+
-        '<div class="m-card-field"><span class="m-card-label">Modelo</span><span class="m-card-val">'+(o.desc||'—')+badgesIncluye(o)+'</span></div>'+
-        (o.fluido||o.capacidad_litros||o.material?'<div class="m-card-field"><span class="m-card-label">Especificaciones</span><span class="m-card-val" style="font-size:11px">'+(o.fluido||'')+(o.capacidad_litros?' · '+o.capacidad_litros+'L':'')+(o.presion_psi?' · '+o.presion_psi+' psi':'')+(o.material?' · '+o.material:'')+(o.acabado?' · '+o.acabado:'')+'</span></div>':'')+
-        '<div class="m-card-field"><span class="m-card-label">Cantidad</span><span class="m-card-val" style="font-weight:700;color:var(--navy)">'+(o.qty||1)+' uds</span></div>'+
-        '<div class="m-card-field"><span class="m-card-label">Etapa</span><span class="m-card-val" style="color:'+(isFromStock?'#5E35B1':et.col)+'">'+(isFromStock?'📦 Surtido por almacén':et.lbl)+'</span></div>'+
-        '<div class="m-card-field"><span class="m-card-label">Entrega</span><span class="m-card-val">'+(o.deadline?fd(o.deadline):'—')+'</span></div>'+
-      '</div>'+
-      '<div class="m-card-actions">'+
-        '<button class="tbtn-white" onclick="openPEdit(\''+o.id+'\')" style="flex:1">✏️ Editar etapas</button>'+
+        '<div class="mc-acts"><button class="tbtn-white" onclick="openPEdit(\''+o.id+'\')" style="background:var(--navy);color:#fff;border-color:var(--navy)">✏️ Editar etapas</button></div>'+
       '</div>'+
     '</div>';
   }).join('');
@@ -7974,6 +8191,7 @@ function renderCS(){
     '<div class="stat s-red"><div class="stat-label">Placas pendientes</div><div class="stat-val">'+pendPlacas+'</div></div>'+
     '<div class="stat s-red"><div class="stat-label">Accesorios pend.</div><div class="stat-val">'+pendAcc+'</div></div>'+
     '<div class="stat s-green"><div class="stat-label">Mat. completos</div><div class="stat-val">'+completos+'</div></div>';
+  mobStripStats('cSR',[0,1,2]); // celular: Activas · Placas pend. · Accesorios pend.
 }
 
 function renderCF(){
@@ -7996,7 +8214,8 @@ function renderCCards(){
   const cnt=document.getElementById('cSearchCount');if(cnt)cnt.textContent=cSearch?(fl.length+' resultado'+(fl.length!==1?'s':'')):'';
   const c=document.getElementById('cCards');
   if(!fl.length){c.innerHTML='<div class="empty">No hay órdenes de compras activas</div>';return;}
-  c.innerHTML=fl.map(o=>{
+  const esMob=isMobile();
+  c.innerHTML=(esMob?'<div class="mc-hint">'+fl.length+' orden'+(fl.length===1?'':'es')+' · toca una para ver placas, accesorios y acciones</div>':'')+fl.map(o=>{
     const placas=o.compras_placas||'Pendiente';
     const acc=o.compras_accesorios||'Pendiente';
     const cp=comprasBadge(placas);const ca=comprasBadge(acc);
@@ -8005,6 +8224,7 @@ function renderCCards(){
     const isCompleto=esMaterialCompleto(o);
     // Fecha de completado = la más reciente entre placas y accesorios
     const fechaComp=[o.compras_placas_fecha,o.compras_accesorios_fecha].filter(Boolean).sort().pop();
+    if(esMob)return compCardMobile(o,placas,acc,cp,ca,editable,isSTK,isCompleto,fechaComp);
 
     if(isCompleto){
       // Tarjeta colapsada para completados
@@ -8049,6 +8269,32 @@ function renderCCards(){
       renderCompCardDetail(o,placas,acc,cp,ca,editable,isSTK)+
     '</div>';
   }).join('');
+}
+
+// Celular (dic 2026): resumen de 3-4 líneas; al tocarla se abre con TODO el detalle de siempre
+// (renderCompCardDetail: requisición, placas, accesorios y sus botones), sin cambiar ninguna regla.
+function compCardMobile(o,placas,acc,cp,ca,editable,isSTK,isCompleto,fechaComp){
+  const reqPend=!isSTK&&o.tipo!=='flete'&&!o.requisicion_confirmada;
+  const col=isCompleto?'g':reqPend?'o':'y';
+  const pill=isCompleto?'✅ Material completo':reqPend?'📋 Confirmar requisición':'⏳ Material pendiente';
+  const qty=(o.from_stock&&parseInt(o.qty_produccion)>0)?parseInt(o.qty_produccion):(o.qty||1);
+  const key='c:'+o.id;const ab=window._aMobAbiertos||(window._aMobAbiertos={});
+  return'<div class="mc mc-'+(isSTK?'stk':col)+(ab[key]?' open':'')+'" data-id="'+key+'" onclick="toggleMcCard(this)">'+
+    '<div class="mc-r1">'+(isSTK?'':condBadge(o.condicion_pago))+'<span class="mc-fo">'+o.folio+'</span>'+chatBtn(o)+(isSTK?stkBadge():'')+'<span class="mc-st mc-st-'+col+'">'+pill+'</span></div>'+
+    '<div class="mc-cli">'+(isSTK?'Almacén interno':o.client)+'</div>'+
+    '<div class="mc-r3"><span class="mc-sub">'+o.desc+' · '+qty+' ud'+(qty==1?'':'s')+(o.deadline?' · entrega '+fd(o.deadline):'')+'</span></div>'+
+    (o.tipo==='flete'?'':'<div class="mc-chips">'+
+      '<span class="mc-chip" style="background:'+cp.bg+';color:'+cp.col+'">🔩 Placas: '+placas+'</span>'+
+      '<span class="mc-chip" style="background:'+ca.bg+';color:'+ca.col+'">🔧 Accesorios: '+acc+'</span>'+
+      (isCompleto&&fechaComp?'<span class="mc-chip" style="background:#E6F4EA;color:#137333">Recibido '+fd(fechaComp)+'</span>':'')+
+    '</div>')+
+    '<div class="mc-det" onclick="event.stopPropagation()">'+
+      (isSTK?'<div style="font-size:11px;background:#E8F0FE;color:#1a73e8;border-radius:6px;padding:4px 8px;margin-bottom:8px">🏭 Pedido de reabastecimiento de inventario — no es venta</div>':'')+
+      (o.from_stock&&parseInt(o.qty_almacen)>0?'<div style="font-size:11px;background:#E6F4EA;color:#137333;border-radius:6px;padding:4px 8px;margin-bottom:8px">📦 '+o.qty_almacen+' uds del inventario ('+o.stock_modelo_ref+') — comprar material solo para '+(parseInt(o.qty_produccion)||0)+' uds</div>':'')+
+      (o.notes?'<div style="font-size:12px;color:var(--red);margin-bottom:8px">📝 '+o.notes+'</div>':'')+
+      renderCompCardDetail(o,placas,acc,cp,ca,editable,isSTK)+
+    '</div>'+
+  '</div>';
 }
 
 function renderCompCardDetail(o,placas,acc,cp,ca,editable,isSTK){
@@ -8222,6 +8468,7 @@ function renderStkStats(){
     (conPrecio.length?'<div class="stat"><div class="stat-label">Valor en almacén <span style="font-weight:400">(referencia)</span></div><div class="stat-val">$'+valorTotal.toLocaleString('es-MX')+'</div><div style="font-size:10px;color:var(--muted);margin-top:2px">'+valorLbl+'</div></div>':'')+
     (sinStock>0?'<div class="stat s-red"><div class="stat-label">🚫 Sin stock</div><div class="stat-val">'+sinStock+'</div></div>':'')+
     (stockBajo>0?'<div class="stat s-orange"><div class="stat-label">⚠ Stock bajo</div><div class="stat-val">'+stockBajo+'</div></div>':'');
+  mobStripStats('sSR',[0,1,2]); // celular
 }
 
 let sTipoFilter='todos';
@@ -8628,21 +8875,20 @@ function renderHistorico(){
     '</tr>';
   }).join('');
   // Mobile cards
-  document.getElementById('hMobileCards').innerHTML=fl.map(o=>{
-    return'<div class="m-card">'+
-      '<div class="m-card-header">'+
-        '<span class="folio">'+(o.folio||'—')+'</span>'+chatBtn(o)+
-        (o.fluido?'<span class="badge" style="background:#E8F0FE;color:#1a73e8;font-size:10px">'+o.fluido+'</span>':'')+
-      '</div>'+
-      '<div class="m-card-body">'+
-        '<div class="m-card-field"><span class="m-card-label">Cliente</span><span class="m-card-val">'+(o.client||'—')+'</span></div>'+
-        '<div class="m-card-field"><span class="m-card-label">Modelo</span><span class="m-card-val" style="font-size:12px">'+(o.desc||'—')+'</span></div>'+
-        '<div class="m-card-field"><span class="m-card-label">Capacidad</span><span class="m-card-val">'+(o.capacidad_litros?o.capacidad_litros+' L':'—')+'</span></div>'+
-        '<div class="m-card-field"><span class="m-card-label">Presión</span><span class="m-card-val">'+(o.presion_psi?o.presion_psi+' psi':'—')+'</span></div>'+
-        '<div class="m-card-field"><span class="m-card-label">Material</span><span class="m-card-val">'+(o.material||'—')+'</span></div>'+
-        '<div class="m-card-field"><span class="m-card-label">Acabado</span><span class="m-card-val">'+(o.acabado||'—')+'</span></div>'+
-        '<div class="m-card-field"><span class="m-card-label">P. unitario</span><span class="m-card-val" style="font-weight:700">'+(o.value!=null&&o.value!==''?fm(o.value):'—')+'</span></div>'+
-      '</div>'+
+  const abH=window._aMobAbiertos||(window._aMobAbiertos={});
+  document.getElementById('hMobileCards').innerHTML='<div class="mc-hint">Toca un pedido para ver detalle</div>'+fl.map(o=>{
+    // Celular (dic 2026): tarjeta compacta; al tocarla se abren material, acabado y fechas.
+    const key='h:'+o.id;const qty=o.qty||1;
+    return'<div class="mc mc-x'+(abH[key]?' open':'')+'" data-id="'+key+'" onclick="toggleMcCard(this)">'+
+      '<div class="mc-r1"><span class="mc-fo">'+(o.folio||'—')+'</span>'+chatBtn(o)+(o.fluido?'<span class="badge" style="background:#E8F0FE;color:#1a73e8;font-size:10px">'+o.fluido+'</span>':'')+'<span class="mc-tot" style="margin-left:auto">'+(o.value!=null&&o.value!==''?fm(o.value):'—')+'</span></div>'+
+      '<div class="mc-cli">'+(o.client||'—')+'</div>'+
+      '<div class="mc-r3"><span class="mc-sub">'+(o.desc||'—')+(o.capacidad_litros?' · '+o.capacidad_litros+' L':'')+(o.presion_psi?' · '+o.presion_psi+' psi':'')+' · '+qty+' ud'+(qty==1?'':'s')+'</span><span style="font-size:10.5px;color:var(--muted)">c/u</span></div>'+
+      '<div class="mc-det" onclick="event.stopPropagation()"><div class="mc-grid">'+
+        '<div><span class="l">Material</span><span class="v">'+(o.material||'—')+'</span></div>'+
+        '<div><span class="l">Acabado</span><span class="v">'+(o.acabado||'—')+'</span></div>'+
+        '<div><span class="l">Recibido</span><span class="v">'+(o.received?fd(o.received):(o.createdAt?fd(o.createdAt):'—'))+'</span></div>'+
+        '<div><span class="l">Entrega</span><span class="v">'+(o.deadline?fd(o.deadline):'—')+'</span></div>'+
+      '</div>'+(isDir()||canContab()?'<div class="mc-acts"><button class="tbtn-white" onclick="openHistDetail(\''+o.id+'\')">📄 Ver detalle</button></div>':'')+'</div>'+
     '</div>';
   }).join('');
   // Resumen precios promedio agrupado por fluido+capacidad
@@ -8665,8 +8911,8 @@ function renderResumenH(fl){
     return (parseFloat(a.cap)||0)-(parseFloat(b.cap)||0);
   });
   let html='<div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:4px">';
-  html+='<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Referencia de precios por fluido y capacidad</div>';
-  html+='<div style="display:flex;flex-wrap:wrap;gap:10px">';
+  html+='<div class="hr-head" onclick="if(isMobile())document.getElementById(\'hResumen\').classList.toggle(\'abierto\')" style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Referencia de precios por fluido y capacidad</div>';
+  html+='<div class="hr-body" style="display:flex;flex-wrap:wrap;gap:10px">';
   rows.forEach(g=>{
     const n=g.precios.length;
     const avg=g.precios.reduce((a,b)=>a+b,0)/n;
@@ -8928,6 +9174,107 @@ function updateMobTabs(){
   document.getElementById('tabHist').style.display=canHistorico()?'flex':'none';
   document.getElementById('tabRpt').style.display=canRptView()?'flex':'none';
   document.getElementById('tabCont').style.display=canContab()?'flex':'none';
+  mobAjustar(); // celular: barra superior con 🔔 + "Más" y máx. 4 pestañas abajo (dic 2026)
+}
+
+// ===================================================================
+// VISTA CELULAR (dic 2026). Solo afecta pantallas < 768 px: en la compu los
+// elementos que se agregan aquí están ocultos por CSS.
+// ===================================================================
+const MOB_WRAPS=['aw','pw','cw','sw','hw','iw','rw','ctw','qw'];
+const MOB_TAB_DE_WRAP={aw:'tabAdmin',pw:'tabProd',cw:'tabComp',sw:'tabStk',hw:'tabHist',iw:'tabIng',rw:'tabRpt',ctw:'tabCont',qw:'tabCal'};
+const MOB_TAB_PRIORIDAD=['tabAdmin','tabProd','tabComp','tabCont','tabCal','tabStk','tabIng','tabRpt','tabHist'];
+const MOB_MAX_TABS=4; // + "Más" = 5 lugares abajo
+function mobVistaActual(){return MOB_WRAPS.find(id=>{const w=document.getElementById(id);return w&&!w.classList.contains('hidden');})||null;}
+function mobAjustar(){try{mobTopbars();mobTabsLimitar();}catch(e){console.warn('Vista celular:',e);}}
+// Barra superior: en celular quedan el nombre del módulo, 🔔, "+" (solo Admin, si tiene permiso) y "⋯".
+// Los demás botones de cada barra NO se pierden: el menú "Más" los junta solo.
+function mobTopbars(){
+  MOB_WRAPS.forEach(id=>{
+    const w=document.getElementById(id);if(!w)return;
+    const tb=w.querySelector(':scope > .topbar');if(!tb)return;
+    if(!tb.querySelector(':scope > .mob-acts')){
+      Array.from(tb.children).forEach(ch=>{
+        if(ch.classList.contains('topbar-left'))return;
+        if(ch.matches('button,a')||ch.querySelector('button,a')||/NavBtns$|UBar$/.test(ch.id||'')||ch.classList.contains('badge'))ch.classList.add('mob-oculto');
+      });
+      const d=document.createElement('div');d.className='mob-acts';
+      d.innerHTML='<span class="mob-bellslot"></span>'+(id==='aw'?'<button type="button" class="mob-ib mob-nuevo" title="Nuevo pedido" onclick="event.stopPropagation();toggleNuevoDropdown(this)">+</button>':'')+'<button type="button" class="mob-ib" title="Más opciones" onclick="mobMas()">⋯</button>';
+      tb.appendChild(d);
+    }
+    const nb=tb.querySelector('.mob-nuevo');
+    if(nb){const wrap=document.getElementById('aNuevoDropdownWrap');nb.style.display=(wrap&&wrap.style.display==='none')?'none':'';}
+    const slot=tb.querySelector('.mob-bellslot');
+    if(slot&&!slot.querySelector('.chatp-hbtn'))slot.innerHTML=chatBellBtn();
+  });
+}
+// Barra inferior: máx. 4 módulos (por prioridad, siempre incluye el actual) + "Más".
+function mobTabsLimitar(){
+  const bar=document.getElementById('mobTabs');if(!bar)return;
+  let mas=document.getElementById('tabMas');
+  if(!mas){
+    mas=document.createElement('button');mas.className='mob-tab';mas.id='tabMas';mas.onclick=function(){mobMas();};
+    mas.innerHTML='<span class="mob-tab-icon">☰</span><span class="mob-tab-label">Más</span>';
+    bar.appendChild(mas);
+    const lc=document.querySelector('#tabCont .mob-tab-label');if(lc)lc.textContent='Contab.';
+  }
+  const permitidos=MOB_TAB_PRIORIDAD.filter(t=>{const e=document.getElementById(t);return e&&e.style.display!=='none';});
+  const visibles=permitidos.slice(0,MOB_MAX_TABS);
+  const act=MOB_TAB_DE_WRAP[mobVistaActual()];
+  if(act&&permitidos.indexOf(act)>=0&&visibles.indexOf(act)<0)visibles[visibles.length-1]=act;
+  permitidos.forEach(t=>{document.getElementById(t).style.display=visibles.indexOf(t)>=0?'flex':'none';});
+  window._mobTabsExtra=permitidos.filter(t=>visibles.indexOf(t)<0);
+  mas.style.display='flex';
+}
+// Menú "Más": módulos que no caben abajo + los botones de la barra de ESTA pantalla
+// (Mant., Cotiz., Maquila, ↻, Salir…) + Actividad de bitácoras + Cerrar sesión.
+function mobMas(){
+  cerrarMobMas();
+  const wa=mobVistaActual();
+  const tb=wa?document.querySelector('#'+wa+' > .topbar'):null;
+  const refs=window._mobRefs=[];
+  const btn=(ic,txt,accion,extra,cls)=>'<button type="button" class="mm-row'+(cls?' '+cls:'')+'" onclick="'+accion+'"><i>'+ic+'</i>'+txt+(extra?'<small>'+extra+'</small>':'')+'</button>';
+  let actualizar=null,salir=null;const otros=[];
+  if(tb)tb.querySelectorAll('.mob-oculto').forEach(ch=>{
+    (ch.matches('button,a')?[ch]:Array.from(ch.querySelectorAll('button,a'))).forEach(el=>{
+      if(el.closest('[id$="NavBtns"]')||el.closest('#aNuevoDropdownWrap')||String(el.className).indexOf('chatp')>=0)return;
+      const t=(el.textContent||'').trim();
+      if(t==='✕'||/^salir$/i.test(t)){salir=el;return;}
+      if(t==='↻'){actualizar=el;return;}
+      if(t)otros.push(el);
+    });
+  });
+  const ref=el=>{refs.push(el);return 'cerrarMobMas();window._mobRefs['+(refs.length-1)+'].click()';};
+  let h='<div class="grab"></div>';
+  const ext=(window._mobTabsExtra||[]).map(t=>document.getElementById(t)).filter(Boolean);
+  if(ext.length)h+='<h4>Módulos</h4><div class="mm-grid">'+ext.map(e=>'<button type="button" class="mm-g" onclick="'+ref(e)+'"><i>'+e.querySelector('.mob-tab-icon').textContent+'</i>'+e.querySelector('.mob-tab-label').textContent+'</button>').join('')+'</div>';
+  h+='<h4>Herramientas</h4>';
+  if(wa==='aw'&&typeof abrirListaPrecios==='function')h+=btn('💲','Lista de precios','cerrarMobMas();abrirListaPrecios()');
+  otros.forEach(el=>{const t=(el.textContent||'').trim();const m=t.match(/^(\S+)\s+(.*)$/);h+=btn(m?m[1]:'•',m?m[2]:t,ref(el),el.tagName==='A'?'abre en otra pestaña':'');});
+  if(window.ChatPedidos&&window.ChatPedidos.activo)h+=btn('💬','Actividad de bitácoras','cerrarMobMas();ChatPedidos.actividad()');
+  if(actualizar)h+=btn('↻','Actualizar datos',ref(actualizar));
+  if(CU)h+='<div class="mm-row" style="cursor:default"><i>👤</i>'+(CU.name||'')+'<small>'+(CU.area||'')+'</small></div>';
+  h+=salir?btn('⎋','Cerrar sesión',ref(salir),'','salir'):btn('⎋','Cerrar sesión','cerrarMobMas();doLogout()','','salir');
+  const dim=document.createElement('div');dim.id='mobMasDim';dim.onclick=cerrarMobMas;
+  const sh=document.createElement('div');sh.id='mobMas';sh.innerHTML=h;
+  document.body.appendChild(dim);document.body.appendChild(sh);
+}
+function cerrarMobMas(){['mobMasDim','mobMas'].forEach(i=>{const e=document.getElementById(i);if(e)e.remove();});}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')cerrarMobMas();});
+window.addEventListener('resize',()=>{if(!isMobile())cerrarMobMas();});
+// Admin: indicadores desplegables y panel de filtros (Mes / Año / Lista de precios)
+function toggleMobKpis(){
+  window._mobKpisOn=!window._mobKpisOn;
+  const sr=document.getElementById('aSR');if(sr)sr.classList.toggle('kpis-on',window._mobKpisOn);
+  const ch=document.querySelector('#aSR .mob-kstrip .chev');if(ch)ch.textContent=window._mobKpisOn?'Ocultar ▴':'Ver ▾';
+}
+function toggleMobFiltros(){const c=document.getElementById('aC');if(c)c.classList.toggle('filtros-on');mobFiltBadge();}
+function mobFiltBadge(){
+  const b=document.getElementById('aFiltBtn');if(!b)return;
+  const n=(document.getElementById('aMes')||{}).value?1:0;const n2=(document.getElementById('aAnio')||{}).value?1:0;
+  const on=document.getElementById('aC')&&document.getElementById('aC').classList.contains('filtros-on');
+  b.classList.toggle('on',!!on);
+  b.innerHTML='⚙ Filtros'+((n+n2)?' <span class="n">'+(n+n2)+'</span>':'');
 }
 
 // Navegación mobile tabs
@@ -9567,6 +9914,13 @@ function ctRenderKpis(pedidosParaCartera, filtMes) {
     {label:'Cartera vigente',    val:ctFmt(carteraVigente), color:'var(--navy)', sub:'todos los pedidos, todos los meses', ivaNote:'IVA incluido'},
     {label:'Cartera vencida',    val:ctFmt(carteraVencida), color: carteraVencida>0?'#C0391B':'var(--muted)', sub:'todos los pedidos, todos los meses', ivaNote:'IVA incluido'},
   ];
+  // Celular (dic 2026): franja con Por facturar · Cartera vigente · Cartera vencida (mismos valores que las tarjetas)
+  const ctKs = document.getElementById('ctKStrip');
+  if (ctKs) {
+    document.getElementById('ctKpis').classList.add('mob-stripped');
+    ctKs.innerHTML = [kpis[2], kpis[3], kpis[4]].map(k => '<div class="k"><span>'+k.label.replace('Total por facturar','Por facturar')+'</span><b style="color:'+k.color+'">'+k.val+'</b></div>').join('') +
+      '<div class="chev">'+(document.getElementById('ctKpis').classList.contains('kpis-on')?'Ocultar ▴':'Ver ▾')+'</div>';
+  }
   document.getElementById('ctKpis').innerHTML = kpis.map(k =>
     '<div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:14px 16px">' +
     '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">'+k.label+' <span style="font-size:9px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)">'+k.ivaNote+'</span></div>' +
@@ -9798,6 +10152,7 @@ function renderContab() {
   const tbody = document.getElementById('ctBody');
   if (!pedidos.length) {
     tbody.innerHTML = '<tr><td colspan="12" style="text-align:center;padding:32px;color:var(--muted);font-size:13px">No hay pedidos que mostrar</td></tr>';
+    const ctMobV = document.getElementById('ctMobileCards'); if (ctMobV) ctMobV.innerHTML = '<div class="empty">No hay pedidos que mostrar</div>';
     ctRenderTotalesFiltrados(pedidos, filtMes);
     ctRenderNotasAclaraciones(pedidos, filtMes);
     return;
@@ -9813,6 +10168,7 @@ function renderContab() {
     return '';
   }
 
+  const ctMob = []; // celular (dic 2026): mismos números que cada renglón de la tabla
   tbody.innerHTML = pedidos.map(o => {
     const folio = o.folio||o.id;
     const facts = ctFacturasDePedido(folio);
@@ -9854,6 +10210,8 @@ function renderContab() {
     const baseCobro = facts.length > 0 ? totalFact : valorNeto;
     const pctCobrado = baseCobro > 0 ? Math.min(100, Math.round((cobrado / baseCobro) * 100)) : 0;
     const pctSaldoCobro = Math.max(0, 100 - pctCobrado);
+    ctMob.push({ o, folio, valorPedido, totalFact, pctFact, porFacturar, pctPend, cobrado, pctCobrado, saldo, pctSaldoCobro, actividad: ctTieneActividad(folio), vencTxt,
+      estado: semaforo + ' ' + badgeEstDinamico(est, pctPend) + badgeSinFactura, alertas: ctChipsDiscrepancia(o) });
 
     return '<tr style="cursor:pointer" data-folio="'+folio+'" onclick="openCTModal(this.dataset.folio)">' +
       '<td style="white-space:nowrap"><span style="font-weight:700;color:var(--navy);font-size:13px">'+folio+'</span>'+chatBtn(o)+'</td>' +
@@ -9880,6 +10238,36 @@ function renderContab() {
 
   ctRenderTotalesFiltrados(pedidos, filtMes);
   ctRenderNotasAclaraciones(pedidos, filtMes);
+  ctRenderMobile(ctMob);
+}
+
+// Celular (dic 2026): una tarjeta por pedido con Total / Facturado / Por facturar y Cobrado / Saldo.
+// Al tocarla se abre el mismo detalle de siempre (openCTModal: partidas, facturas, abonos).
+function ctRenderMobile(L) {
+  const el = document.getElementById('ctMobileCards');
+  if (!el) return;
+  if (!isMobile()) { el.innerHTML = ''; return; }
+  el.innerHTML = '<div class="mc-hint">' + L.length + ' pedido' + (L.length === 1 ? '' : 's') + ' · toca uno para ver partidas y facturas</div>' + L.map(r => {
+    const o = r.o;
+    return '<div class="mc ' + (r.saldo > 0.01 && r.actividad ? 'mc-r' : r.porFacturar > 0 ? 'mc-o' : 'mc-g') + '" data-folio="' + r.folio + '" onclick="openCTModal(this.dataset.folio)">' +
+      '<div class="mc-r1"><span class="mc-fo">' + r.folio + '</span>' + chatBtn(o) + '<span style="margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">' + r.estado + '</span></div>' +
+      '<div class="mc-cli">' + (o.client || '—') + '</div>' +
+      '<div class="mc-r3"><span class="mc-sub">Pedido cliente: ' + (o.num || '—') + ' · vence ' + r.vencTxt + '</span></div>' +
+      (badgesIncluye(o) ? '<div class="mc-badges">' + badgesIncluye(o) + '</div>' : '') +
+      '<div class="mc-money">' +
+        '<div><span class="l">Total s/IVA</span><b>' + ctFmt(r.valorPedido) + '</b></div>' +
+        '<div><span class="l">Facturado</span><b>' + ctFmt(r.totalFact) + '</b><small>' + r.pctFact + '%</small></div>' +
+        '<div><span class="l">Por facturar</span><b style="color:' + (r.porFacturar > 0 ? '#E37400' : '#34A853') + '">' + ctFmt(r.porFacturar) + '</b><small>' + r.pctPend + '%</small></div>' +
+      '</div>' +
+      '<div class="mc-money" style="grid-template-columns:1fr 1fr">' +
+        '<div><span class="l">Cobrado</span><b style="color:#34A853">' + ctFmt(r.cobrado) + '</b><small>' + r.pctCobrado + '%</small></div>' +
+        (r.actividad
+          ? '<div><span class="l">Saldo por cobrar</span><b style="color:' + (r.saldo > 0.01 ? '#C0391B' : '#34A853') + '">' + ctFmt(Math.max(0, r.saldo)) + '</b><small>' + r.pctSaldoCobro + '%</small></div>'
+          : '<div><span class="l">Saldo por cobrar</span><b style="color:var(--muted)">—</b><small>sin facturar</small></div>') +
+      '</div>' +
+      (r.alertas ? '<div class="mc-badges" style="margin-top:6px">' + r.alertas + '</div>' : '') +
+    '</div>';
+  }).join('');
 }
 
 // ── Fila de totales de la tabla ───────────────────
@@ -11646,7 +12034,7 @@ async function revertirSinFactura(oid) {
 // Cada vez que se suba un index.html nuevo, hay que subir también un
 // version.json con la llave "index" actualizada (sin tocar la de
 // "cotizaciones" si no cambió). (Ver instrucciones_activas.md — regla crítica.)
-const APP_VERSION = '2026-12-18-1500';
+const APP_VERSION = '2026-12-29-1500';
 
 let _versionCheckTimer = null;
 
