@@ -16,7 +16,7 @@
 (function () {
   'use strict';
   var CHAT_ACTIVO = true;
-  var CHAT_VERSION = '2026-12-29-1000';
+  var CHAT_VERSION = '2026-12-29-1600';
   var HORAS_EDICION = 24;          // editar: solo autor o Dirección, primeras 24 h (el servidor lo vuelve a validar)
   var BLOQUEO_ACTIVO = true;      // pantalla de pendientes al entrar (dic 2026, opción C de Alex)
   var POLL_MS = 120000;           // resumen (campana + contadores) cada 2 min
@@ -669,8 +669,13 @@
     var b = ev && ev.currentTarget ? ev.currentTarget.getBoundingClientRect() : { bottom: 60, right: window.innerWidth - 20 };
     var d = document.createElement('div'); d.id = 'chatpCampana';
     d.style.top = (b.bottom + 6) + 'px';
-    d.style.right = Math.max(8, window.innerWidth - b.right) + 'px';
-    if (S.esDireccion) d.style.width = 'min(460px,94vw)';
+    // dic 2026: nunca salirse de la pantalla. En celular la 🔔 no está en la orilla (a su derecha
+    // quedan + y ⋯): se limita el ancho a la pantalla y se recorre para que quepa completa.
+    var ancho = Math.min(S.esDireccion ? 460 : 380, window.innerWidth - 16);
+    var der = Math.max(8, window.innerWidth - b.right);
+    if (window.innerWidth - der - ancho < 8) der = Math.max(8, window.innerWidth - ancho - 8);
+    d.style.width = ancho + 'px';
+    d.style.right = der + 'px';
     var M = S.menciones, AM = S.alertasMias, AT = S.alertasTodas;
     var sec = function (t, extra) { return '<div class="h" style="background:#F8F9FC">' + t + '<span style="margin-left:auto;font-weight:400;color:#6B7A99;font-size:11px">' + extra + '</span></div>'; };
     var html = '';

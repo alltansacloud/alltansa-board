@@ -530,7 +530,7 @@ textarea{resize:vertical;min-height:58px}
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <!-- Bitácora por pedido (PROTOTIPO dic 2026). Para quitarla: borra esta línea y chat.js.
      Si chat.js no existe o falla, el Board funciona igual (los enganches regresan ''). -->
-<script src="chat.js?v=2026-12-29-1000"></script>
+<script src="chat.js?v=2026-12-29-1600"></script>
 <style>
 /* ===================================================================
    VISTA CELULAR (dic 2026, aprobada por Alex con maquetas). TODO lo de
@@ -562,11 +562,13 @@ textarea{resize:vertical;min-height:58px}
   #mobMas .mm-row small{margin-left:auto;color:var(--muted);font-weight:500;font-size:12px}
   #mobMas .mm-row.salir{color:var(--red);border-bottom:none}
   /* Admin: franja de indicadores */
-  .mob-kstrip{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:9px 12px;margin-bottom:10px;cursor:pointer}
-  .mob-kstrip .k{flex:1;min-width:0}
-  .mob-kstrip .k span{display:block;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .mob-kstrip .k b{font-size:15px;white-space:nowrap}
-  .mob-kstrip .chev{color:var(--muted);font-size:12.5px;font-weight:700;white-space:nowrap}
+  /* dic 2026: 3 columnas parejas; montos en pesos cerrados (sin centavos) para que quepan — el
+     monto exacto con centavos está en las tarjetas que se despliegan con la flecha */
+  .mob-kstrip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;position:relative;background:#fff;border:1px solid var(--border);border-radius:12px;padding:9px 26px 9px 12px;margin-bottom:10px;cursor:pointer}
+  .mob-kstrip .k{min-width:0}
+  .mob-kstrip .k span{display:block;font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.2px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mob-kstrip .k b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:clip}
+  .mob-kstrip .chev{position:absolute;right:9px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:13px;font-weight:700}
   #aSR:not(.kpis-on) .kpi-row{display:none!important}
   #aSR.kpis-on .kpi-row{margin-bottom:10px}
   /* Admin: filtros en un renglón deslizable + buscador con botón Filtros */
@@ -604,8 +606,7 @@ textarea{resize:vertical;min-height:58px}
   #ctFiltros .search-wrap{flex:1 1 100%}
   #ctFiltros label{flex:1 1 auto;font-size:12.5px!important;white-space:normal!important;justify-content:flex-start;text-align:left}
   #ctFiltros label input{width:auto!important;margin:0;flex:0 0 auto}
-  #ctKStrip{gap:6px}
-  #ctKStrip .k b{font-size:13px}
+  #ctKStrip .k b{font-size:14px}
   /* Histórico: filtros y referencia de precios plegables */
   #hFiltPanel .hf-head{cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:0!important}
   #hFiltPanel .hf-head::after{content:'Ver ▾';font-size:12px;text-transform:none;letter-spacing:0}
@@ -3657,10 +3658,10 @@ function renderAS(){
     // Celular (dic 2026): franja de 1 línea con los 3 números principales; "Ver ▾" despliega las 5 tarjetas.
     // Usa las MISMAS variables que las tarjetas, así nunca puede decir otra cosa. En la compu está oculta.
     '<div class="mob-kstrip" onclick="toggleMobKpis()">'+
-      '<div class="k"><span>Ventas '+mesNom+'</span><b>'+(ventasMes>0?fm(ventasMes):'—')+'</b></div>'+
-      '<div class="k"><span>Por facturar</span><b style="color:#E37400">'+(porFacturarAdmin>0?fm(porFacturarAdmin):'—')+'</b></div>'+
-      '<div class="k"><span>Cartera</span><b style="color:#C0391B">'+(car>0?fm(car):'—')+'</b></div>'+
-      '<div class="chev">'+(window._mobKpisOn?'Ocultar ▴':'Ver ▾')+'</div>'+
+      '<div class="k"><span>Ventas '+mesNom+'</span><b>'+(ventasMes>0?fm(Math.round(ventasMes)):'—')+'</b></div>'+
+      '<div class="k"><span>Por facturar</span><b style="color:#E37400">'+(porFacturarAdmin>0?fm(Math.round(porFacturarAdmin)):'—')+'</b></div>'+
+      '<div class="k"><span>Cartera</span><b style="color:#C0391B">'+(car>0?fm(Math.round(car)):'—')+'</b></div>'+
+      '<div class="chev">'+(window._mobKpisOn?'▴':'▾')+'</div>'+
     '</div>'+
     // ── Fila 1: KPIs financieros del mes ──
     '<div class="kpi-row">'+
@@ -3898,14 +3899,16 @@ function mobStripStats(id,idxs){
   st.innerHTML=idxs.map(i=>cards[i]).filter(Boolean).map(c=>{
     const l=c.querySelector('.stat-label,.stat-mini-label'),v=c.querySelector('.stat-val,.stat-mini-val');
     if(!l||!v)return '';
-    return '<div class="k"><span>'+escHtml(l.textContent.trim())+'</span><b style="color:'+(v.style.color||getComputedStyle(v).color)+'">'+escHtml(v.textContent.trim())+'</b></div>';
-  }).join('')+'<div class="chev">'+(on?'Ocultar ▴':'Ver ▾')+'</div>';
+    return '<div class="k"><span>'+escHtml(l.textContent.trim())+'</span><b style="color:'+(v.style.color||getComputedStyle(v).color)+'">'+escHtml(mobMontoCorto(v.textContent.trim()))+'</b></div>';
+  }).join('')+'<div class="chev">'+(on?'▴':'▾')+'</div>';
 }
+// Franja del celular: "$1,138,870.22" → "$1,138,870" (redondeado). Conteos y textos no se tocan.
+function mobMontoCorto(t){const m=String(t).match(/^(-?)\$\s?([\d,]+(?:\.\d+)?)$/);return m?m[1]+fm(Math.round(parseFloat(m[2].replace(/,/g,'')))):t;}
 function toggleMobStats(id){
   const m=window._mobStatsOn||(window._mobStatsOn={});m[id]=!m[id];
   const el=document.getElementById(id);if(el)el.classList.toggle('kpis-on',m[id]);
   const st=document.getElementById(id==='ctKpis'?'ctKStrip':id+'_strip');
-  const ch=st&&st.querySelector('.chev');if(ch)ch.textContent=m[id]?'Ocultar ▴':'Ver ▾';
+  const ch=st&&st.querySelector('.chev');if(ch)ch.textContent=m[id]?'▴':'▾';
 }
 function toggleMcCard(el){
   const id=el.getAttribute('data-id');const ab=window._aMobAbiertos||(window._aMobAbiertos={});
@@ -9266,7 +9269,7 @@ window.addEventListener('resize',()=>{if(!isMobile())cerrarMobMas();});
 function toggleMobKpis(){
   window._mobKpisOn=!window._mobKpisOn;
   const sr=document.getElementById('aSR');if(sr)sr.classList.toggle('kpis-on',window._mobKpisOn);
-  const ch=document.querySelector('#aSR .mob-kstrip .chev');if(ch)ch.textContent=window._mobKpisOn?'Ocultar ▴':'Ver ▾';
+  const ch=document.querySelector('#aSR .mob-kstrip .chev');if(ch)ch.textContent=window._mobKpisOn?'▴':'▾';
 }
 function toggleMobFiltros(){const c=document.getElementById('aC');if(c)c.classList.toggle('filtros-on');mobFiltBadge();}
 function mobFiltBadge(){
@@ -9918,8 +9921,8 @@ function ctRenderKpis(pedidosParaCartera, filtMes) {
   const ctKs = document.getElementById('ctKStrip');
   if (ctKs) {
     document.getElementById('ctKpis').classList.add('mob-stripped');
-    ctKs.innerHTML = [kpis[2], kpis[3], kpis[4]].map(k => '<div class="k"><span>'+k.label.replace('Total por facturar','Por facturar')+'</span><b style="color:'+k.color+'">'+k.val+'</b></div>').join('') +
-      '<div class="chev">'+(document.getElementById('ctKpis').classList.contains('kpis-on')?'Ocultar ▴':'Ver ▾')+'</div>';
+    ctKs.innerHTML = [kpis[2], kpis[3], kpis[4]].map(k => '<div class="k"><span>'+k.label.replace('Total por facturar','Por facturar')+'</span><b style="color:'+k.color+'">'+mobMontoCorto(k.val)+'</b></div>').join('') +
+      '<div class="chev">'+(document.getElementById('ctKpis').classList.contains('kpis-on')?'▴':'▾')+'</div>';
   }
   document.getElementById('ctKpis').innerHTML = kpis.map(k =>
     '<div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:14px 16px">' +
@@ -12034,7 +12037,7 @@ async function revertirSinFactura(oid) {
 // Cada vez que se suba un index.html nuevo, hay que subir también un
 // version.json con la llave "index" actualizada (sin tocar la de
 // "cotizaciones" si no cambió). (Ver instrucciones_activas.md — regla crítica.)
-const APP_VERSION = '2026-12-29-1500';
+const APP_VERSION = '2026-12-29-1600';
 
 let _versionCheckTimer = null;
 
