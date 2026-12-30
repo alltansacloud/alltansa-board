@@ -16,7 +16,7 @@
 (function () {
   'use strict';
   var CHAT_ACTIVO = true;
-  var CHAT_VERSION = '2026-12-29-1600';
+  var CHAT_VERSION = '2026-12-30-1700';
   var HORAS_EDICION = 24;          // editar: solo autor o Dirección, primeras 24 h (el servidor lo vuelve a validar)
   var BLOQUEO_ACTIVO = true;      // pantalla de pendientes al entrar (dic 2026, opción C de Alex)
   var POLL_MS = 120000;           // resumen (campana + contadores) cada 2 min
@@ -105,7 +105,38 @@
     return String(c.autor_email || '') === String(yo.email || '').toLowerCase() || yo.area === 'Dirección';
   }
   function tagEditado(ts, por) { return ts ? '<span class="chatp-tag chatp-edtag" title="Editado' + (por ? ' por ' + esc(por) : '') + ' · ' + esc(fecha(ts)) + '">✏️ EDITADO</span>' : ''; }
-  function totalCampana() { return S.alertasMias.length + S.menciones.length; }
+  function totalCampana() { return S.alertasMias.length + S.menciones.length + mantCuenta(); }
+
+  // ── Mantenimiento preventivo en la campana (dic 2026) ──
+  // Los datos los trae index.html (window.MANT_ALERTAS: vencidos y ≤15 días),
+  // solo para Dirección y Mantenimiento. Suman al número de la 🔔 los vencidos
+  // y los de esta semana (≤7 días); los de 8–15 días se listan sin sumar.
+  // Nunca activan la pantalla obligatoria de pendientes ni el latido.
+  function mantLista() {
+    var yo = cu();
+    if (!yo || ['Dirección', 'Mantenimiento'].indexOf(yo.area) < 0) return [];
+    return Array.isArray(window.MANT_ALERTAS) ? window.MANT_ALERTAS : [];
+  }
+  function mantCuenta() { return mantLista().filter(function (a) { return a.nivel === 'vencido' || a.nivel === 'semana'; }).length; }
+  var DIAS_SEM = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  function mantPill(a) {
+    if (a.dias < 0) return '<span style="background:#FCE8E6;color:#C0391B;border-radius:9px;padding:1px 8px;font-weight:700;font-size:11px;white-space:nowrap">Vencido hace ' + Math.abs(a.dias) + ' d</span>';
+    var p = String(a.proxima_fecha || '').split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
+    var txt = a.dias === 0 ? 'Hoy' : (isNaN(d) ? a.proxima_fecha : DIAS_SEM[d.getDay()] + ' ' + d.getDate() + ' ' + MESES[d.getMonth()]);
+    var sem = a.nivel === 'semana';
+    return '<span style="background:' + (sem ? '#FEEFE3' : '#FEF7E0') + ';color:' + (sem ? '#B3530A' : '#B06000') + ';border-radius:9px;padding:1px 8px;font-weight:700;font-size:11px;white-space:nowrap">' + esc(txt) + '</span>';
+  }
+  function mantSeccion(sec) {
+    var L = mantLista();
+    if (!L.length) return '';
+    var c = mantCuenta();
+    return sec('🔧 Mantenimiento preventivo', c ? c + ' requiere' + (c === 1 ? '' : 'n') + ' atención' : 'próximos 15 días') + L.map(function (a) {
+      var per = a.periodicidad ? 'cada ' + a.periodicidad + ' mes' + (String(a.periodicidad) === '1' ? '' : 'es') : '';
+      var falta = a.dias < 0 ? 'tocaba el ' + fecha(new Date(String(a.proxima_fecha) + 'T12:00:00').getTime(), false) : (a.dias === 0 ? 'toca hoy' : 'faltan ' + a.dias + ' día' + (a.dias === 1 ? '' : 's'));
+      return '<div class="it" data-mant="1" title="Abrir Mantenimiento" style="' + (a.dias < 0 ? 'background:#FFF5F4' : '') + '"><div style="display:flex;gap:6px;align-items:baseline"><b>' + esc(a.equipo_nombre) + '</b><span style="margin-left:auto">' + mantPill(a) + '</span></div>' +
+        '<div style="font-size:11.5px;color:#6B7A99;margin-top:2px">' + esc([a.area, falta, per].filter(Boolean).join(' · ')) + (a.nota ? '<br>' + esc(a.nota) : '') + '</div></div>';
+    }).join('');
+  }
   // ¿Este mensaje me pide "✓ Enterado"? (mención sin Enterado, alerta nueva o alerta vencida sin Enterado de hoy)
   function esPendiente(id) { for (var i = 0; i < S.pendientes.length; i++) if (S.pendientes[i].id === id) return S.pendientes[i]; return null; }
   function clavePend(p) { return p.id + (p.kind === 'alerta_vencida' ? '|' + S.hoy : ''); }
@@ -335,7 +366,8 @@
   }
   function claseCampana() { return 'tbtn chatp-hbtn' + (totalCampana() ? ' hay' : '') + (S.pendientes.length ? ' late' : ''); }
   function tituloCampana() {
-    var p = S.pendientes.length;
+    var p = S.pendientes.length, mc = mantCuenta();
+    if (!p && !S.alertasMias.length && mc) return mc + ' mantenimiento' + (mc === 1 ? '' : 's') + ' preventivo' + (mc === 1 ? '' : 's') + ' vencido' + (mc === 1 ? '' : 's') + ' o de esta semana';
     return p ? p + ' pendiente' + (p === 1 ? '' : 's') + ' por dar ✓ Enterado — clic para revisar'
       : (S.alertasMias.length ? S.alertasMias.length + ' alerta' + (S.alertasMias.length === 1 ? '' : 's') + ' abierta' + (S.alertasMias.length === 1 ? '' : 's') + ' para ti (siguen aquí hasta que se resuelvan)' : 'Alertas abiertas para ti y menciones nuevas');
   }
@@ -680,6 +712,7 @@
     var sec = function (t, extra) { return '<div class="h" style="background:#F8F9FC">' + t + '<span style="margin-left:auto;font-weight:400;color:#6B7A99;font-size:11px">' + extra + '</span></div>'; };
     var html = '';
     if (S.pendientes.length) html += '<button class="rev" data-rev="1">📌 Revisar mis ' + S.pendientes.length + ' pendiente' + (S.pendientes.length === 1 ? '' : 's') + ' uno por uno</button>';
+    html += mantSeccion(sec);
     html += sec('🔴 Alertas abiertas para ti', AM.length + ' — siguen aquí hasta que se resuelvan');
     html += AM.length ? AM.map(function (a) { return itemAlerta(a, false); }).join('') : '<div style="padding:12px;color:#6B7A99;text-align:center">Ninguna. 👌</div>';
     html += sec('💬 Menciones', M.length + ' sin Enterado');
@@ -701,6 +734,7 @@
       var be = e2.target.closest('[data-ent]');
       if (be) { enterado(be.getAttribute('data-ent'), be); return; }
       if (e2.target.closest('[data-rev]')) { cerrarCampana(); mostrarPendientes(false); return; }
+      if (e2.target.closest('[data-mant]')) { cerrarCampana(); window.open('mantenimiento.html?f=atencion', '_blank'); return; }
       var it = e2.target.closest('.it'); if (it) abrir(it.getAttribute('data-folio'));
     });
     document.body.appendChild(d);
@@ -982,6 +1016,7 @@
     filtro: function (f) { S.filtro = f; pintarFiltros(); pintarLista(); },
     campana: campana, actividad: actividad, cerrarActividad: cerrarActividad,
     refrescar: cargarResumen,
+    mantActualizado: function () { try { refrescarBotones(); } catch (e) {} },
     enterado: function (id, b) { return enterado(id, b); },
     pendientes: function () { mostrarPendientes(false); },
     _acElegir: acElegir, _act: act,

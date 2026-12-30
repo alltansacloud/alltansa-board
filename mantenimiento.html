@@ -6,12 +6,13 @@
 <title>Mantenimiento — ALLTANSA</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 :root{
   --navy:#1B2A4A;--red:#C0391B;--navy-pale:#EEF1F7;--gray-bg:#F4F5F7;
   --border:#DDE1EA;--text:#1B2A4A;--muted:#6B7A99;
   --green:#34A853;--yellow:#E37400;--orange:#F4511E;
-  --sem-g:#34A853;--sem-y:#E37400;--sem-r:#C0391B;--sem-k:#9E9E9E;
+  --sem-g:#34A853;--sem-y:#F9AB00;--sem-o:#E8710A;--sem-r:#C0391B;--sem-k:#9E9E9E;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--gray-bg);color:var(--text);font-size:14px}
@@ -45,6 +46,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .s-yellow{border-top-color:var(--yellow)}.s-yellow .stat-val{color:var(--yellow)}
 .s-red{border-top-color:var(--red)}.s-red .stat-val{color:var(--red)}
 .s-gray{border-top-color:var(--sem-k)}.s-gray .stat-val{color:var(--sem-k)}
+.s-orange{border-top-color:var(--sem-o)}.s-orange .stat-val{color:var(--sem-o)}
+.s-amber{border-top-color:var(--sem-y)}.s-amber .stat-val{color:#B06000}
+.stat.clic{cursor:pointer;transition:box-shadow .15s}
+.stat.clic:hover{box-shadow:0 2px 10px rgba(27,42,74,.12)}
+.stat.sel{box-shadow:0 0 0 2px var(--navy)}
+.stat-sub{font-size:10.5px;color:var(--muted);margin-top:2px}
 /* ── Chips ── */
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .chip{background:#fff;border:1px solid var(--border);border-radius:20px;padding:5px 14px;font-size:12px;cursor:pointer;color:var(--muted)}
@@ -67,11 +74,13 @@ tr:hover td{background:#FAFBFC}
 .equipo-id{font-size:11px;color:var(--muted)}
 /* ── Semáforos ── */
 .sem{width:10px;height:10px;border-radius:50%;display:inline-block;flex-shrink:0}
-.sem-g{background:var(--sem-g)}.sem-y{background:var(--sem-y)}.sem-r{background:var(--sem-r)}.sem-k{background:var(--sem-k)}
+.sem-g{background:var(--sem-g)}.sem-y{background:var(--sem-y)}.sem-o{background:var(--sem-o)}.sem-r{background:var(--sem-r)}.sem-k,.sem-x{background:var(--sem-k)}
 .sem-wrap{display:flex;align-items:center;gap:6px}
-.sem-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:600}
+.sem-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:600;white-space:nowrap}
 .sem-badge.g{background:#E6F4EA;color:var(--sem-g)}
-.sem-badge.y{background:#FEF3CD;color:var(--sem-y)}
+.sem-badge.y{background:#FEF7E0;color:#B06000}
+.sem-badge.o{background:#FEEFE3;color:#B3530A}
+.sem-badge.x{background:#F1F3F4;color:#80868B}
 .sem-badge.r{background:#FCE8E6;color:var(--sem-r)}
 .sem-badge.k{background:#F1F3F4;color:var(--sem-k)}
 /* ── Badges ── */
@@ -120,6 +129,49 @@ input:disabled,select:disabled,textarea:disabled{background:#F8F9FC;color:var(--
 /* ── Alerta banner ── */
 .alert-banner{background:#FEF3CD;border:1px solid #F9AB00;border-radius:8px;padding:10px 14px;font-size:12px;color:#854F0B;margin-bottom:12px;display:flex;align-items:center;gap:8px}
 .alert-banner.red{background:#FCE8E6;border-color:var(--red);color:var(--red)}
+.alert-banner.orange{background:#FEEFE3;border-color:var(--sem-o);color:#7A3A06}
+.alert-banner a{color:inherit;font-weight:700;margin-left:auto;white-space:nowrap;cursor:pointer;text-decoration:underline}
+/* ── dic 2026: filtros por estado, costos, programar/OK, reporte ── */
+.estado-bar{padding:8px 16px;border-bottom:1px solid var(--border);display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#FBFCFD}
+.estado-bar .lbl{font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin-right:2px}
+.chip .n{display:inline-block;min-width:18px;margin-left:4px;padding:0 5px;border-radius:9px;background:#EEF1F7;color:var(--navy);font-size:10.5px;font-weight:700;text-align:center}
+.chip.active .n{background:rgba(255,255,255,.22);color:#fff}
+.prox-sub{font-size:10.5px;color:var(--muted)}
+.costo-box{background:#F8F9FC;border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin:-4px 0 14px;font-size:12px;display:flex;gap:6px 16px;flex-wrap:wrap;align-items:baseline}
+.costo-box b{color:var(--navy)}
+.costo-box .tot{margin-left:auto;font-size:14px}
+.costo-box .tot b{font-size:15px}
+.fg .hint{font-size:11px;color:var(--muted);margin-top:4px;text-transform:none;letter-spacing:0;font-weight:400}
+.badge-ok{background:#E6F4EA;color:#137333}
+.ok-box{background:#E6F4EA;border:1px solid #B7DFC2;border-radius:8px;padding:10px 12px;font-size:12px;color:#137333;margin-bottom:14px;line-height:1.45}
+.prog-box{background:#EEF1F7;border-radius:8px;padding:10px 12px;font-size:12px;color:var(--navy);margin-bottom:14px;line-height:1.45}
+.ibtn.ok{color:#137333}
+.ibtn.ok.hot{background:#E6F4EA}
+/* Reporte de costos */
+#repCostos{position:fixed;inset:0;z-index:150;background:var(--gray-bg);display:flex;flex-direction:column}
+#repCostos.hidden{display:none}
+#repCostos .rtop{background:var(--navy);color:#fff;padding:12px 18px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#repCostos .rtop .t{font-size:16px;font-weight:700}
+#repCostos .rbar{background:#fff;border-bottom:1px solid var(--border);padding:10px 18px;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+#repCostos .rbar .f{display:flex;flex-direction:column;gap:3px}
+#repCostos .rbar label{font-size:10.5px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.3px}
+#repCostos .rbar select,#repCostos .rbar input{width:auto;padding:6px 8px;font-size:12.5px}
+#repCostos .rbody{flex:1;overflow:auto;padding:14px 18px}
+#repCostos .rwrap{max-width:1280px;margin:0 auto}
+.rkpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px}
+.rkpi{background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px 14px;border-top:3px solid var(--navy)}
+.rkpi span{display:block;font-size:10.5px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.4px}
+.rkpi b{display:block;font-size:19px;color:var(--navy);margin-top:3px;white-space:nowrap}
+.rkpi small{font-size:11px;color:var(--muted)}
+.rkpi.princ{border-top-color:var(--red)}.rkpi.princ b{color:var(--red)}
+table.rtab td,table.rtab th{white-space:nowrap}
+table.rtab td.num,table.rtab th.num{text-align:right;font-variant-numeric:tabular-nums}
+table.rtab tr.eq{cursor:pointer}
+table.rtab tr.eq td:first-child{font-weight:600}
+table.rtab tr.det td{background:#F8F9FC;font-size:12px;padding:6px 12px}
+table.rtab tr.tot td{background:#EEF1F7;font-weight:700;border-top:2px solid var(--navy);position:sticky;bottom:0}
+table.rtab .desc{white-space:normal;max-width:360px;color:var(--text)}
+.rnota{font-size:11.5px;color:var(--muted);margin-top:10px;line-height:1.5}
 /* ── Empty ── */
 .empty{text-align:center;padding:40px;color:var(--muted);font-size:13px}
 /* ── Sección tipo-filtro ── */
@@ -131,6 +183,10 @@ input:disabled,select:disabled,textarea:disabled{background:#F8F9FC;color:var(--
 /* ── Mobile ── */
 @media(max-width:640px){
   .fg-row{grid-template-columns:1fr}
+  .topbar{flex-wrap:wrap}
+  .topbar-right{flex-wrap:wrap;justify-content:flex-end}
+  .costo-box .tot{margin-left:0;width:100%}
+  #repCostos .rbody{padding:10px}
   .stats-row{grid-template-columns:repeat(2,1fr)}
   .search-inp{width:100%}
   .desktop-only{display:none}
@@ -168,6 +224,7 @@ input:disabled,select:disabled,textarea:disabled{background:#F8F9FC;color:var(--
     <span class="topbar-badge">MANT</span>
     <div class="topbar-right">
       <span class="topbar-user" id="topbarUser"></span>
+      <button onclick="abrirReporteCostos()" class="tbtn-back" title="Reporte de costos por equipo">💰 Costos</button>
       <a href="index.html" class="tbtn-back">← Board</a>
       <button onclick="doLogout()" class="tbtn-back">Salir</button>
     </div>
@@ -194,6 +251,7 @@ input:disabled,select:disabled,textarea:disabled{background:#F8F9FC;color:var(--
           <button class="tbtn" onclick="openModalEquipo()" id="btnNuevoEquipo">+ Nuevo equipo</button>
         </div>
       </div>
+      <div class="estado-bar" id="filtroEstado"></div>
       <div class="table-wrap">
         <table>
           <thead>
@@ -293,9 +351,14 @@ input:disabled,select:disabled,textarea:disabled{background:#F8F9FC;color:var(--
       </div>
       <input type="hidden" id="mTipo" value="Preventivo">
       <div class="fg-row">
-        <div class="fg"><label>Fecha de ejecución</label><input id="mFecha" type="date"></div>
-        <div class="fg"><label>Costo (MXN)</label><input id="mCosto" type="number" min="0" placeholder="0.00"></div>
+        <div class="fg"><label>Fecha de ejecución</label><input id="mFecha" type="date" onchange="calcProximaFecha();calcProximaFechaCorr()"></div>
+        <div class="fg"></div>
       </div>
+      <div class="fg-row">
+        <div class="fg"><label>Importe con factura (sin IVA)</label><input id="mCostoFact" type="number" min="0" step="0.01" placeholder="0.00" oninput="calcCostosForm()"></div>
+        <div class="fg"><label>Importe sin factura</label><input id="mCostoSinFact" type="number" min="0" step="0.01" placeholder="0.00" oninput="calcCostosForm()"></div>
+      </div>
+      <div class="costo-box" id="mCostoBox"></div>
       <div class="fg"><label>Descripción / alcance del trabajo</label><textarea id="mDesc" placeholder="Describe detalladamente el trabajo realizado..."></textarea></div>
       <div class="fg-row">
         <div class="fg"><label>Proveedor / empresa</label><input id="mProveedor" placeholder="Nombre del proveedor"></div>
@@ -317,6 +380,7 @@ input:disabled,select:disabled,textarea:disabled{background:#F8F9FC;color:var(--
           </div>
           <div class="fg"><label>Fecha próximo mantenimiento</label><input id="mProximaFecha" type="date"></div>
         </div>
+        <div class="fg" style="margin-top:-8px"><div class="hint" id="mProgHint">Al guardar, esta fecha queda como el próximo preventivo programado del equipo.</div></div>
       </div>
       <!-- Solo Correctivo -->
       <div id="secCorrectivo" style="display:none">
@@ -349,6 +413,109 @@ input:disabled,select:disabled,textarea:disabled{background:#F8F9FC;color:var(--
       <button class="tbtn tbtn-red" onclick="saveMant()" id="btnSaveMant">Guardar</button>
     </div>
   </div>
+</div>
+
+<!-- ===== MODAL PROGRAMAR PREVENTIVO (dic 2026) ===== -->
+<div id="modalProg" class="overlay hidden">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">
+      <div><div class="modal-title">📅 Programar preventivo</div><div id="progSub" style="font-size:11px;color:var(--muted);margin-top:2px"></div></div>
+      <button class="ibtn" onclick="cerrarModal('modalProg')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="prog-box" id="progActual"></div>
+      <div class="fg-row">
+        <div class="fg"><label>Periodicidad</label>
+          <select id="progPer" onchange="progCalcFecha()">
+            <option value="">Seleccionar...</option>
+            <option value="1">Cada 1 mes</option>
+            <option value="2">Cada 2 meses</option>
+            <option value="3">Cada 3 meses</option>
+            <option value="4">Cada 4 meses</option>
+            <option value="6">Cada 6 meses</option>
+            <option value="12">Cada 12 meses</option>
+          </select>
+        </div>
+        <div class="fg"><label>Próximo preventivo</label><input id="progFecha" type="date"></div>
+      </div>
+      <div class="fg"><label>¿Qué incluye? (opcional)</label><input id="progNota" placeholder="Ej. cambio de aceite, filtros y revisión de bandas"></div>
+      <div class="fg"><div class="hint">Te avisa a los 15 días, de nuevo a los 7 (con correo a Dirección) y si se vence. Cada vez que se registra el preventivo o Dirección da el OK, la fecha se recorre sola.</div></div>
+    </div>
+    <div class="modal-footer">
+      <button class="tbtn-white" id="progQuitar" onclick="quitarProg()" style="margin-right:auto;color:var(--red)">Quitar programación</button>
+      <button class="tbtn-white" onclick="cerrarModal('modalProg')">Cancelar</button>
+      <button class="tbtn tbtn-red" onclick="saveProg()" id="btnSaveProg">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODAL OK SIN INTERVENCIÓN — solo Dirección (dic 2026) ===== -->
+<div id="modalOk" class="overlay hidden">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">
+      <div><div class="modal-title">✅ OK — equipo en óptimas condiciones</div><div id="okSub" style="font-size:11px;color:var(--muted);margin-top:2px"></div></div>
+      <button class="ibtn" onclick="cerrarModal('modalOk')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="ok-box">Se registra como preventivo <b>revisado sin intervención</b> (costo $0), autorizado por ti. Cierra la fecha programada y deja programado el siguiente.</div>
+      <div class="fg-row">
+        <div class="fg"><label>Fecha de revisión</label><input id="okFecha" type="date" onchange="okCalcFecha()"></div>
+        <div class="fg"><label>Periodicidad</label>
+          <select id="okPer" onchange="okCalcFecha()">
+            <option value="">Seleccionar...</option>
+            <option value="1">Cada 1 mes</option>
+            <option value="2">Cada 2 meses</option>
+            <option value="3">Cada 3 meses</option>
+            <option value="4">Cada 4 meses</option>
+            <option value="6">Cada 6 meses</option>
+            <option value="12">Cada 12 meses</option>
+          </select>
+        </div>
+      </div>
+      <div class="fg"><label>Siguiente preventivo</label><input id="okProx" type="date"><div class="hint">Se cuenta desde la fecha de revisión.</div></div>
+      <div class="fg"><label>Nota de la revisión (opcional)</label><textarea id="okNota" placeholder="Ej. sin fugas, presión y temperatura normales, sin ruidos"></textarea></div>
+    </div>
+    <div class="modal-footer">
+      <button class="tbtn-white" onclick="cerrarModal('modalOk')">Cancelar</button>
+      <button class="tbtn-green" onclick="saveOk()" id="btnSaveOk">✅ Dar OK</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== REPORTE DE COSTOS POR EQUIPO (dic 2026) ===== -->
+<div id="repCostos" class="hidden">
+  <div class="rtop">
+    <div class="t">💰 Costos de mantenimiento por equipo</div>
+    <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+      <button class="tbtn-back" onclick="repExcel()">⬇ Excel</button>
+      <button class="tbtn-back" onclick="repPDF()">📄 PDF</button>
+      <button class="tbtn-back" onclick="cerrarReporteCostos()">✕ Cerrar</button>
+    </div>
+  </div>
+  <div class="rbar">
+    <div class="f"><label>Periodo</label>
+      <select id="repPer" onchange="repCambio()">
+        <option value="anio">Este año</option>
+        <option value="anioAnt">Año pasado</option>
+        <option value="12m">Últimos 12 meses</option>
+        <option value="todo">Todo el historial</option>
+        <option value="rango">Rango de fechas…</option>
+      </select>
+    </div>
+    <div class="f" id="repRango" style="display:none;flex-direction:row;gap:6px">
+      <div class="f"><label>Desde</label><input id="repDesde" type="date" onchange="repCambio()"></div>
+      <div class="f"><label>Hasta</label><input id="repHasta" type="date" onchange="repCambio()"></div>
+    </div>
+    <div class="f"><label>Área</label><select id="repArea" onchange="repCambio()"></select></div>
+    <div class="f"><label>Tipo</label>
+      <select id="repTipo" onchange="repCambio()">
+        <option value="todos">Preventivo y correctivo</option>
+        <option value="Preventivo">Solo preventivo</option>
+        <option value="Correctivo">Solo correctivo</option>
+      </select>
+    </div>
+  </div>
+  <div class="rbody"><div class="rwrap" id="repCuerpo"></div></div>
 </div>
 
 <!-- ===== MODAL BITÁCORA ===== -->
@@ -389,6 +556,14 @@ let filtroAreaActual = 'Todos';
 let eqEditId = null;
 let mantEditId = null;
 let bitacoraEquipoId = null;
+let filtroEstadoActual = 'todos'; // todos | atencion | r | o | y | g | k  (dic 2026)
+let progEqId = null, okEqId = null;
+try{ const f=new URLSearchParams(location.search).get('f'); if(['atencion','r','o','y','g','k'].includes(f)) filtroEstadoActual=f; }catch(e){}
+
+// dic 2026 — avisos y costos (deben coincidir con apps_script.js)
+const DIAS_AVISO  = 15;   // 🟡 próximo
+const DIAS_SEMANA = 7;    // 🟠 esta semana (y correo a Dirección)
+const IVA         = 0.16; // importe CON factura se captura sin IVA
 
 // ===================================================
 // API HELPERS
@@ -414,6 +589,14 @@ async function apiPost(params){
   try{return JSON.parse(tx);}catch(e){return{error:tx};}
 }
 
+// Guardar/borrar revisando la respuesta: antes la pantalla decía "guardado ✓"
+// aunque el servidor regresara error (sesión vencida, permiso, etc.).
+async function guardar(params){
+  const r = await apiPost(params);
+  if(!r || r.error || r.ok===false) throw new Error((r && r.error) || 'El servidor no confirmó el guardado.');
+  return r;
+}
+
 // ===================================================
 // HELPERS
 // ===================================================
@@ -433,36 +616,79 @@ function fd(str){
 function diasHasta(str){
   if(!str)return null;
   const hoy=new Date(); hoy.setHours(0,0,0,0);
-  const f=new Date(str+'T12:00:00');
+  // dic 2026: antes se comparaba contra las 12:00 del día y Math.round subía
+  // medio día -> contaba 1 día de más (decía "En 1d" el mismo día y "Vencido
+  // 2d" a los 3). Ahora medianoche contra medianoche, igual que el servidor.
+  const f=new Date(String(str).substring(0,10)+'T00:00:00');
+  if(isNaN(f))return null;
   return Math.round((f-hoy)/(1000*60*60*24));
 }
 
-function semaforo(equipo){
-  // Buscar el último preventivo con proxima_fecha para este equipo
+function sumarMeses(fecha, meses){
+  if(!fecha||!meses) return '';
+  const f=new Date(fecha+'T12:00:00');
+  const dia=f.getDate();
+  f.setDate(1); f.setMonth(f.getMonth()+parseInt(meses));
+  const ult=new Date(f.getFullYear(), f.getMonth()+1, 0).getDate();
+  f.setDate(Math.min(dia, ult)); // 31 ene + 1 mes = 28/29 feb, no 3 de marzo
+  return f.getFullYear()+'-'+String(f.getMonth()+1).padStart(2,'0')+'-'+String(f.getDate()).padStart(2,'0');
+}
+function perTxt(p){ p=String(p||''); return p ? 'cada '+p+' mes'+(p==='1'?'':'es') : ''; }
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function isDir(){ return CU && CU.area==='Dirección'; }
+
+// Próximo preventivo de un equipo. Desde dic 2026 la programación vive en el
+// equipo (prev_modo='equipo'). Equipos que nunca se programaron así siguen con
+// la regla anterior (la proxima_fecha más lejana de sus preventivos).
+// Debe coincidir con mantProximaSrv() de apps_script.js.
+function proximaInfo(eq){
+  if(!eq) return null;
+  if(String(eq.prev_modo||'')==='equipo'){
+    const f=String(eq.prev_proxima||'').substring(0,10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(f) ? {fecha:f, periodicidad:String(eq.prev_periodicidad||''), nota:eq.prev_nota||'', origen:'equipo'} : null;
+  }
   const prevs = mantenimientos
-    .filter(m=>m.equipo_id===equipo.id && m.tipo==='Preventivo' && m.proxima_fecha)
-    .sort((a,b)=>(b.proxima_fecha||'').localeCompare(a.proxima_fecha||''));
-  if(!prevs.length) return {cls:'k', lbl:'Sin programar', dias:null};
-  const dias = diasHasta(prevs[0].proxima_fecha);
+    .filter(m=>m.equipo_id===eq.id && m.tipo==='Preventivo' && m.proxima_fecha)
+    .sort((a,b)=>String(b.proxima_fecha).localeCompare(String(a.proxima_fecha)));
+  return prevs.length ? {fecha:String(prevs[0].proxima_fecha).substring(0,10), periodicidad:String(prevs[0].periodicidad||''), nota:'', origen:'registro'} : null;
+}
+
+// cls: r vencido · o esta semana (0–7 d) · y próximo (8–15 d) · g al día · k sin programar · x de baja
+function semaforo(equipo){
+  if(equipo.estatus==='Baja') return {cls:'x', lbl:'De baja', dias:null};
+  const p=proximaInfo(equipo);
+  const dias = p ? diasHasta(p.fecha) : null;
   if(dias===null) return {cls:'k', lbl:'Sin programar', dias:null};
   if(dias<0)  return {cls:'r', lbl:'Vencido '+Math.abs(dias)+'d', dias};
-  if(dias<=15) return {cls:'y', lbl:'En '+dias+'d', dias};
-  return {cls:'g', lbl:'Al corriente', dias};
+  if(dias===0) return {cls:'o', lbl:'Toca hoy', dias};
+  if(dias<=DIAS_SEMANA) return {cls:'o', lbl:'Esta semana · '+dias+'d', dias};
+  if(dias<=DIAS_AVISO)  return {cls:'y', lbl:'En '+dias+'d', dias};
+  return {cls:'g', lbl:'Al día', dias};
 }
 
 function ultimoMant(equipoId){
   const ms = mantenimientos
-    .filter(m=>m.equipo_id===equipoId)
+    .filter(m=>m.equipo_id===equipoId && m.fecha) // solo ejecutados (los "derivados" viejos no tienen fecha)
     .sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
   return ms[0] || null;
 }
 
-function proximoMant(equipoId){
-  const prevs = mantenimientos
-    .filter(m=>m.equipo_id===equipoId && m.tipo==='Preventivo' && m.proxima_fecha)
-    .sort((a,b)=>(b.proxima_fecha||'').localeCompare(a.proxima_fecha||''));
-  return prevs[0] || null;
+// ── Costos (dic 2026) ─────────────────────────────────
+// con factura: se captura SIN IVA y se le suma el 16 % · sin factura: no lleva IVA.
+// Registros anteriores (un solo campo "costo"): se toman como con factura sin IVA
+// (decisión de Alex, dic 2026).
+function num(v){ const n=parseFloat(String(v==null?'':v).replace(/[$,\s]/g,'')); return isNaN(n)?0:n; }
+function r2(n){ return Math.round((n+Number.EPSILON)*100)/100; }
+function hay(v){ return v!==''&&v!==null&&v!==undefined; }
+function costosDe(m){
+  let cf, csf, anterior=false;
+  if(hay(m.costo_factura)||hay(m.costo_sin_factura)){ cf=num(m.costo_factura); csf=num(m.costo_sin_factura); }
+  else { cf=num(m.costo); csf=0; anterior=hay(m.costo)&&cf>0; }
+  const iva=r2(cf*IVA);
+  return {cf:r2(cf), csf:r2(csf), iva, total:r2(cf+iva+csf), anterior};
 }
+function fm0(n){ return '$'+Math.round(Number(n)||0).toLocaleString('es-MX'); }
+function fmMoney(n){ return '$'+(Number(n)||0).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 
 function toast(msg, dur=2800){
   const w=document.getElementById('toastWrap');
@@ -479,6 +705,15 @@ function ini(name){
 function fmCosto(val){
   if(!val||val==='')return'—';
   return '$'+parseFloat(val).toLocaleString('es-MX',{minimumFractionDigits:0,maximumFractionDigits:0});
+}
+// Texto de costo de un registro: total pagado + desglose
+function costoTxt(m){
+  const c=costosDe(m);
+  if(!c.total) return '';
+  const partes=[];
+  if(c.cf) partes.push('con factura '+fmMoney(c.cf)+' + IVA '+fmMoney(c.iva));
+  if(c.csf) partes.push('sin factura '+fmMoney(c.csf));
+  return '<b>'+fmMoney(c.total)+'</b> <span style="color:var(--muted)">('+partes.join(' · ')+')</span>';
 }
 
 function canEditEquipos(){ return CU && ['Dirección','Mantenimiento'].includes(CU.area); }
@@ -574,29 +809,39 @@ function renderAll(){
   renderStats();
   renderAlertas();
   renderFiltrosArea();
+  renderFiltroEstado();
   renderEquipos();
+  renderBtnNuevoMant();
 }
 
 // ===================================================
-// STATS
+// STATS (dic 2026: clic = filtra la lista)
 // ===================================================
+function conteoEstados(){
+  const c={r:0,o:0,y:0,g:0,k:0};
+  equipos.filter(e=>e.estatus!=='Baja').forEach(e=>{ const k=semaforo(e).cls; if(c[k]!==undefined)c[k]++; });
+  return c;
+}
 function renderStats(){
   const activos = equipos.filter(e=>e.estatus!=='Baja');
-  const vencidos = activos.filter(e=>semaforo(e).cls==='r').length;
-  const proximos = activos.filter(e=>semaforo(e).cls==='y').length;
-  const sinProg  = activos.filter(e=>semaforo(e).cls==='k').length;
+  const c = conteoEstados();
+  const hoy=new Date();
   const esteMes  = mantenimientos.filter(m=>{
     if(!m.fecha)return false;
-    const hoy=new Date();
     const f=new Date(m.fecha+'T12:00:00');
     return f.getMonth()===hoy.getMonth()&&f.getFullYear()===hoy.getFullYear();
   }).length;
+  const anio=String(hoy.getFullYear());
+  const gastoAnio = mantenimientos.filter(m=>String(m.fecha||'').startsWith(anio)).reduce((t,m)=>t+costosDe(m).total,0);
+  const st=(cls,f,lbl,val,sub)=>`<div class="stat clic ${cls}${filtroEstadoActual===f?' sel':''}" onclick="setFiltroEstado('${f}')" title="Ver estos equipos"><div class="stat-label">${lbl}</div><div class="stat-val">${val}</div>${sub?`<div class="stat-sub">${sub}</div>`:''}</div>`;
   document.getElementById('statsRow').innerHTML=
-    `<div class="stat"><div class="stat-label">Equipos activos</div><div class="stat-val">${activos.length}</div></div>`+
-    `<div class="stat s-green"><div class="stat-label">Mantenimientos este mes</div><div class="stat-val">${esteMes}</div></div>`+
-    `<div class="stat ${proximos>0?'s-yellow':'s-green'}"><div class="stat-label">Próximos ≤15 días</div><div class="stat-val">${proximos}</div></div>`+
-    `<div class="stat ${vencidos>0?'s-red':'s-green'}"><div class="stat-label">Vencidos</div><div class="stat-val">${vencidos}</div></div>`+
-    `<div class="stat s-gray"><div class="stat-label">Sin preventivo</div><div class="stat-val">${sinProg}</div></div>`;
+    st('', 'todos', 'Equipos activos', activos.length, esteMes+' mantenimiento'+(esteMes===1?'':'s')+' este mes')+
+    st(c.r?'s-red':'s-green','r','🔴 Vencidos',c.r,'')+
+    st(c.o?'s-orange':'s-green','o','🟠 Esta semana',c.o,'≤ '+DIAS_SEMANA+' días')+
+    st(c.y?'s-amber':'s-green','y','🟡 Próximos',c.y,'8 a '+DIAS_AVISO+' días')+
+    st('s-green','g','🟢 Al día',c.g,'')+
+    st('s-gray','k','⚪ Sin programar',c.k,'')+
+    `<div class="stat clic" onclick="abrirReporteCostos()" title="Abrir reporte de costos" style="border-top-color:var(--red)"><div class="stat-label">💰 Gasto ${anio}</div><div class="stat-val" style="font-size:18px;color:var(--red)">${fm0(gastoAnio)}</div><div class="stat-sub">total pagado · ver reporte</div></div>`;
 }
 
 // ===================================================
@@ -604,15 +849,13 @@ function renderStats(){
 // ===================================================
 function renderAlertas(){
   const activos = equipos.filter(e=>e.estatus!=='Baja');
-  const vencidos = activos.filter(e=>semaforo(e).cls==='r');
-  const proximos = activos.filter(e=>semaforo(e).cls==='y');
+  const de = cls => activos.filter(e=>semaforo(e).cls===cls).sort((a,b)=>semaforo(a).dias-semaforo(b).dias);
+  const nom = e => { const p=proximaInfo(e); return esc(e.nombre)+(p?' — '+fd(p.fecha):''); };
+  const vencidos=de('r'), semana=de('o'), proximos=de('y');
   let html='';
-  if(vencidos.length){
-    html+=`<div class="alert-banner red">🔴 <strong>${vencidos.length} equipo${vencidos.length>1?'s':''} con mantenimiento vencido:</strong> ${vencidos.map(e=>e.nombre).join(', ')}</div>`;
-  }
-  if(proximos.length){
-    html+=`<div class="alert-banner">🟡 <strong>${proximos.length} equipo${proximos.length>1?'s':''} con mantenimiento próximo (≤15 días):</strong> ${proximos.map(e=>{const p=proximoMant(e.id);return e.nombre+(p?' — '+fd(p.proxima_fecha):'');}).join(', ')}</div>`;
-  }
+  if(vencidos.length) html+=`<div class="alert-banner red">🔴 <strong>${vencidos.length} equipo${vencidos.length>1?'s':''} con preventivo vencido:</strong> ${vencidos.map(nom).join(', ')}<a onclick="setFiltroEstado('r')">Ver</a></div>`;
+  if(semana.length)   html+=`<div class="alert-banner orange">🟠 <strong>${semana.length} esta semana (≤ ${DIAS_SEMANA} días):</strong> ${semana.map(nom).join(', ')}<a onclick="setFiltroEstado('o')">Ver</a></div>`;
+  if(proximos.length) html+=`<div class="alert-banner">🟡 <strong>${proximos.length} próximo${proximos.length>1?'s':''} (8 a ${DIAS_AVISO} días):</strong> ${proximos.map(nom).join(', ')}<a onclick="setFiltroEstado('y')">Ver</a></div>`;
   document.getElementById('alertasBanner').innerHTML=html;
 }
 
@@ -632,6 +875,25 @@ function setFiltroArea(area){
   renderEquipos();
 }
 
+// ── Filtro por estado del preventivo (dic 2026) ──
+function renderFiltroEstado(){
+  const c=conteoEstados();
+  const ops=[['todos','Todos',equipos.length],['atencion','⚠ Requieren atención',c.r+c.o+c.y],['r','🔴 Vencidos',c.r],['o','🟠 Esta semana',c.o],['y','🟡 Próximos 8–15 d',c.y],['g','🟢 Al día',c.g],['k','⚪ Sin programar',c.k]];
+  document.getElementById('filtroEstado').innerHTML='<span class="lbl">Estado</span>'+ops.map(([k,l,n])=>
+    `<button class="chip${filtroEstadoActual===k?' active':''}" onclick="setFiltroEstado('${k}')">${l}<span class="n">${n}</span></button>`).join('');
+}
+function setFiltroEstado(f){
+  filtroEstadoActual=f;
+  try{ const u=new URL(location.href); if(f==='todos')u.searchParams.delete('f'); else u.searchParams.set('f',f); history.replaceState(null,'',u); }catch(e){}
+  renderStats(); renderFiltroEstado(); renderEquipos();
+}
+function pasaEstado(eq){
+  if(filtroEstadoActual==='todos') return true;
+  const k=semaforo(eq).cls;
+  if(filtroEstadoActual==='atencion') return k==='r'||k==='o'||k==='y';
+  return k===filtroEstadoActual;
+}
+
 // ===================================================
 // TABLA EQUIPOS
 // ===================================================
@@ -640,30 +902,35 @@ function renderEquipos(){
   if(filtroAreaActual!=='Todos') fl=fl.filter(e=>e.area===filtroAreaActual);
   const q=(document.getElementById('searchEq').value||'').toLowerCase();
   if(q) fl=fl.filter(e=>(e.nombre+e.marca+e.modelo+e.num_serie+e.area).toLowerCase().includes(q));
+  fl=fl.filter(pasaEstado);
+  // Con un filtro de estado, los más urgentes primero
+  if(filtroEstadoActual!=='todos') fl=fl.slice().sort((a,b)=>{const da=semaforo(a).dias,db=semaforo(b).dias;return (da===null?1e9:da)-(db===null?1e9:db);});
 
   const b=document.getElementById('tBodyEq');
-  if(!fl.length){b.innerHTML='<tr><td colspan="11"><div class="empty">No hay equipos registrados</div></td></tr>';return;}
+  if(!fl.length){b.innerHTML='<tr><td colspan="11"><div class="empty">'+(equipos.length?'Ningún equipo con este filtro':'No hay equipos registrados')+'</div></td></tr>';return;}
 
   b.innerHTML=fl.map(eq=>{
     const sem=semaforo(eq);
     const ult=ultimoMant(eq.id);
-    const prox=proximoMant(eq.id);
+    const prox=proximaInfo(eq);
     const esBaja=eq.estatus==='Baja';
-    const cantMant=mantenimientos.filter(m=>m.equipo_id===eq.id).length;
+    const cantMant=mantenimientos.filter(m=>m.equipo_id===eq.id&&m.fecha).length;
+    const colProx = sem.cls==='r'?'var(--red)':sem.cls==='o'?'var(--sem-o)':sem.cls==='y'?'#B06000':'var(--text)';
+    const okHot = ['r','o','y'].includes(sem.cls);
 
     return `<tr style="${esBaja?'opacity:.55':''}">
       <td><span style="font-size:11px;font-weight:700;color:var(--muted)">${eq.id||'—'}</span></td>
       <td>
-        <div class="equipo-nombre">${eq.nombre||'—'}</div>
+        <div class="equipo-nombre">${esc(eq.nombre||'—')}</div>
         ${cantMant?`<div class="equipo-id">${cantMant} registro${cantMant!==1?'s':''}</div>`:''}
       </td>
-      <td><div style="font-size:12px">${eq.marca||'—'}</div><div style="font-size:11px;color:var(--muted)">${eq.modelo||''}</div></td>
-      <td><span style="font-size:11px">${eq.num_serie||'—'}</span></td>
-      <td><span style="font-size:12px">${eq.area||'—'}</span></td>
+      <td><div style="font-size:12px">${esc(eq.marca||'—')}</div><div style="font-size:11px;color:var(--muted)">${esc(eq.modelo||'')}</div></td>
+      <td><span style="font-size:11px">${esc(eq.num_serie||'—')}</span></td>
+      <td><span style="font-size:12px">${esc(eq.area||'—')}</span></td>
       <td><span style="font-size:12px">${fd(eq.fecha_adquisicion)}</span></td>
       <td><span class="badge" style="background:${esBaja?'#F1F3F4':'#E6F4EA'};color:${esBaja?'#5F6368':'var(--green)'}">${eq.estatus||'Activo'}</span></td>
-      <td><span style="font-size:12px">${ult?fd(ult.fecha)+'<br><span style="font-size:10px;color:var(--muted)">'+ult.tipo+'</span>':'<span style="color:var(--muted);font-size:11px">Sin registros</span>'}</span></td>
-      <td><span style="font-size:12px;color:${sem.cls==='r'?'var(--red)':sem.cls==='y'?'var(--yellow)':'var(--muted)'}">${prox?fd(prox.proxima_fecha):'—'}</span></td>
+      <td><span style="font-size:12px">${ult?fd(ult.fecha)+'<br><span style="font-size:10px;color:var(--muted)">'+(ult.resultado==='OK'?'✅ OK sin intervención':ult.tipo)+'</span>':'<span style="color:var(--muted);font-size:11px">Sin registros</span>'}</span></td>
+      <td>${prox?`<span style="font-size:12px;font-weight:600;color:${colProx}">${fd(prox.fecha)}</span>${prox.periodicidad||prox.nota?`<div class="prox-sub"${prox.nota?` title="${esc(prox.nota)}"`:''}>${perTxt(prox.periodicidad)}${prox.nota?' · '+esc(prox.nota.length>28?prox.nota.slice(0,28)+'…':prox.nota):''}</div>`:''}`:'<span style="color:var(--muted)">—</span>'}</td>
       <td>
         <span class="sem-badge ${sem.cls}">
           <span class="sem sem-${sem.cls}"></span>${sem.lbl}
@@ -671,6 +938,8 @@ function renderEquipos(){
       </td>
       <td style="white-space:nowrap">
         <button class="ibtn" title="Ver bitácora" onclick="openBitacora('${eq.id}')">📋</button>
+        ${canRegistrarMant()&&!esBaja?`<button class="ibtn" title="${prox?'Cambiar programación del preventivo':'Programar preventivo'}" onclick="openModalProg('${eq.id}')">📅</button>`:''}
+        ${isDir()&&prox&&!esBaja?`<button class="ibtn ok${okHot?' hot':''}" title="OK: equipo en óptimas condiciones (sin intervención)" onclick="openModalOk('${eq.id}')">✅</button>`:''}
         ${canRegistrarMant()?`<button class="ibtn" title="Registrar mantenimiento" onclick="openModalMant('${eq.id}')" style="color:var(--green)">+🔧</button>`:''}
         ${canEditEquipos()?`<button class="ibtn" title="Editar equipo" onclick="openModalEquipo('${eq.id}')">✏️</button>`:''}
         ${canDeleteMant()?`<button class="ibtn" title="Eliminar equipo" onclick="deleteEquipo('${eq.id}')" style="color:var(--red)">🗑️</button>`:''}
@@ -708,7 +977,10 @@ async function saveEquipo(){
   if(!nombre){alert('Escribe el nombre del equipo.');return;}
   const btn=document.getElementById('btnSaveEquipo');
   btn.disabled=true; btn.textContent='Guardando...';
-  const data={
+  const previo = eqEditId ? equipos.find(e=>e.id===eqEditId) : null;
+  // saveMaquinaria reescribe la fila completa: se parte del equipo actual para
+  // no borrar la programación del preventivo (prev_*) ni columnas futuras.
+  const data=Object.assign({}, previo||{}, {
     id: eqEditId || document.getElementById('eqId').value,
     nombre,
     marca:             document.getElementById('eqMarca').value.trim(),
@@ -718,9 +990,9 @@ async function saveEquipo(){
     fecha_adquisicion: document.getElementById('eqFechaAdq').value,
     estatus:           document.getElementById('eqEstatus').value,
     notas:             document.getElementById('eqNotas').value.trim()
-  };
+  });
   try{
-    await apiPost({action:'saveMaquinaria', data});
+    await guardar({action:'saveMaquinaria', data});
     toast('Equipo guardado ✓');
     closeModalEquipo();
     await loadAll();
@@ -729,9 +1001,11 @@ async function saveEquipo(){
 }
 
 async function deleteEquipo(id){
-  if(!confirm('¿Eliminar este equipo? También se eliminarán sus registros de mantenimiento.'))return;
+  // dic 2026: el texto anterior decía que se borraban sus mantenimientos, pero
+  // nunca se borraban (y conviene así: son el historial de costos).
+  if(!confirm('¿Eliminar este equipo?\n\nSus registros de mantenimiento se conservan para el historial de costos. Si solo dejó de usarse, mejor edítalo y márcalo como "Baja".'))return;
   try{
-    await apiPost({action:'deleteMaquinaria', id});
+    await guardar({action:'deleteMaquinaria', id});
     toast('Equipo eliminado');
     await loadAll();
   }catch(e){alert('Error: '+e.message);}
@@ -741,8 +1015,9 @@ async function deleteEquipo(id){
 // MODAL MANTENIMIENTO
 // ===================================================
 function openModalMant(equipoId, mantId){
-  mantEditId = mantId||null;
   const mant = mantId ? mantenimientos.find(m=>m.id===mantId) : null;
+  if(mant && mant.resultado==='OK'){ alert('Este registro es un OK de Dirección. Para cambiarlo, Dirección lo borra y vuelve a dar el OK.'); return; }
+  mantEditId = mantId||null;
 
   // Poblar select de equipos
   const sel=document.getElementById('mEquipo');
@@ -765,7 +1040,9 @@ function openModalMant(equipoId, mantId){
 
   // Campos
   document.getElementById('mFecha').value        = mant?(mant.fecha||'').substring(0,10) : today();
-  document.getElementById('mCosto').value         = mant?mant.costo:'';
+  const cst = mant ? costosDe(mant) : null;
+  document.getElementById('mCostoFact').value     = cst&&cst.cf ? cst.cf : '';
+  document.getElementById('mCostoSinFact').value  = cst&&cst.csf ? cst.csf : '';
   document.getElementById('mDesc').value          = mant?(mant.descripcion||''):'';
   document.getElementById('mProveedor').value     = mant?(mant.proveedor||''):'';
   document.getElementById('mTecnico').value       = mant?(mant.tecnico||''):'';
@@ -775,6 +1052,14 @@ function openModalMant(equipoId, mantId){
   document.getElementById('mObs').value           = mant?(mant.observaciones||''):'';
   document.getElementById('mGeneraPrev').checked  = false;
   document.getElementById('secGeneraPrev').style.display='none';
+  document.getElementById('mPeriodicidadCorr').value='';
+  document.getElementById('mProximaFechaCorr').value='';
+  // Nuevo preventivo de un equipo ya programado: sugerir su periodicidad y la siguiente fecha
+  if(!mant && equipoId){
+    const p=proximaInfo(equipos.find(e=>e.id===equipoId));
+    if(p && p.periodicidad){ document.getElementById('mPeriodicidad').value=p.periodicidad; calcProximaFecha(); }
+  }
+  calcCostosForm();
 
   document.getElementById('modalMantTitle').textContent = mant?'Editar mantenimiento':'Registrar mantenimiento';
   document.getElementById('modalMant').classList.remove('hidden');
@@ -797,20 +1082,24 @@ function calcProximaFecha(){
   const meses=parseInt(document.getElementById('mPeriodicidad').value)||0;
   const fecha=document.getElementById('mFecha').value;
   if(!meses||!fecha)return;
-  const f=new Date(fecha+'T12:00:00');
-  f.setMonth(f.getMonth()+meses);
-  const y=f.getFullYear(), m=String(f.getMonth()+1).padStart(2,'0'), d=String(f.getDate()).padStart(2,'0');
-  document.getElementById('mProximaFecha').value=y+'-'+m+'-'+d;
+  document.getElementById('mProximaFecha').value=sumarMeses(fecha, meses);
 }
 
 function calcProximaFechaCorr(){
   const meses=parseInt(document.getElementById('mPeriodicidadCorr').value)||0;
   const fecha=document.getElementById('mFecha').value;
   if(!meses||!fecha)return;
-  const f=new Date(fecha+'T12:00:00');
-  f.setMonth(f.getMonth()+meses);
-  const y=f.getFullYear(), m=String(f.getMonth()+1).padStart(2,'0'), d=String(f.getDate()).padStart(2,'0');
-  document.getElementById('mProximaFechaCorr').value=y+'-'+m+'-'+d;
+  document.getElementById('mProximaFechaCorr').value=sumarMeses(fecha, meses);
+}
+
+// Desglose en vivo: IVA y total pagado
+function calcCostosForm(){
+  const cf=r2(num(document.getElementById('mCostoFact').value));
+  const csf=r2(num(document.getElementById('mCostoSinFact').value));
+  const iva=r2(cf*IVA), tot=r2(cf+iva+csf);
+  document.getElementById('mCostoBox').innerHTML = (cf||csf)
+    ? `<span>Con factura <b>${fmMoney(cf)}</b></span><span>+ IVA 16 % <b>${fmMoney(iva)}</b></span>${csf?`<span>+ sin factura <b>${fmMoney(csf)}</b></span>`:''}<span class="tot">Total pagado: <b>${fmMoney(tot)}</b></span>`
+    : '<span style="color:var(--muted)">Captura los importes sin IVA. Si una parte no lleva factura, va en "sin factura" y no se le suma IVA.</span>';
 }
 
 function toggleGeneraPrev(){
@@ -818,7 +1107,12 @@ function toggleGeneraPrev(){
   document.getElementById('secGeneraPrev').style.display=checked?'block':'none';
 }
 
-function onChangeEquipoMant(){}
+function onChangeEquipoMant(){
+  // Preventivo nuevo: sugerir la periodicidad programada del equipo elegido
+  if(mantEditId || document.getElementById('mTipo').value!=='Preventivo') return;
+  const p=proximaInfo(equipos.find(e=>e.id===document.getElementById('mEquipo').value));
+  if(p && p.periodicidad && !document.getElementById('mPeriodicidad').value){ document.getElementById('mPeriodicidad').value=p.periodicidad; calcProximaFecha(); }
+}
 
 async function saveMant(){
   const equipoId=document.getElementById('mEquipo').value;
@@ -843,7 +1137,9 @@ async function saveMant(){
     descripcion:   desc,
     proveedor:     document.getElementById('mProveedor').value.trim(),
     tecnico:       document.getElementById('mTecnico').value.trim(),
-    costo:         document.getElementById('mCosto').value||'',
+    costo:         '', // dic 2026: reemplazado por costo_factura / costo_sin_factura (el servidor calcula iva y costo_total)
+    costo_factura:     document.getElementById('mCostoFact').value!==''?r2(num(document.getElementById('mCostoFact').value)):'',
+    costo_sin_factura: document.getElementById('mCostoSinFact').value!==''?r2(num(document.getElementById('mCostoSinFact').value)):'',
     observaciones: document.getElementById('mObs').value.trim(),
     proxima_fecha: tipo==='Preventivo'?document.getElementById('mProximaFecha').value:'',
     periodicidad:  tipo==='Preventivo'?document.getElementById('mPeriodicidad').value:'',
@@ -852,43 +1148,43 @@ async function saveMant(){
     createdAt:     mantEditId?'':today(),
     createdBy:     mantEditId?'':by
   };
+  // Al editar se conservan columnas que esta pantalla no maneja (resultado, autorizado_*, etc.)
+  const previo = mantEditId ? mantenimientos.find(m=>m.id===mantEditId) : null;
+  const dataFinal = previo ? Object.assign({}, previo, data, {createdAt:previo.createdAt||'', createdBy:previo.createdBy||''}) : data;
+
+  // ¿Este guardado mueve la programación del equipo?
+  //  - Preventivo nuevo con próxima fecha, o la edición del preventivo MÁS RECIENTE
+  //  - Correctivo con "Generar preventivo derivado"
+  let nuevaProg=null;
+  if(tipo==='Preventivo' && dataFinal.proxima_fecha){
+    const otros=mantenimientos.filter(m=>m.equipo_id===equipoId&&m.tipo==='Preventivo'&&m.fecha&&m.id!==dataFinal.id);
+    const masReciente=!otros.some(m=>m.fecha>(dataFinal.fecha||''));
+    if(!mantEditId || masReciente) nuevaProg={fecha:dataFinal.proxima_fecha, periodicidad:dataFinal.periodicidad};
+  }
+  if(generaPrev){
+    const proxFechaCorr=document.getElementById('mProximaFechaCorr').value;
+    if(!proxFechaCorr){ alert('Indica la próxima fecha del preventivo derivado (o desmarca la casilla).'); btn.disabled=false; btn.textContent='Guardar'; return; }
+    nuevaProg={fecha:proxFechaCorr, periodicidad:document.getElementById('mPeriodicidadCorr').value};
+  }
 
   try{
-    await apiPost({action:'saveMantenimiento', data});
-
-    // Si correctivo genera preventivo derivado, crear segundo registro
-    if(generaPrev){
-      const proxFechaCorr=document.getElementById('mProximaFechaCorr').value;
-      const perCorr=document.getElementById('mPeriodicidadCorr').value;
-      if(proxFechaCorr){
-        const dataPreventivo={
-          id:            'MANT-'+Date.now()+'-prev',
-          equipo_id:     equipoId,
-          equipo_nombre: eq?eq.nombre:'',
-          tipo:          'Preventivo',
-          fecha:         '',
-          descripcion:   'Preventivo derivado de correctivo registrado el '+fd(data.fecha),
-          proveedor:     '',tecnico:'',costo:'',observaciones:'',
-          proxima_fecha: proxFechaCorr,
-          periodicidad:  perCorr,
-          causa_falla:   '',genera_preventivo:'false',
-          createdAt:     today(),createdBy:by
-        };
-        await apiPost({action:'saveMantenimiento', data:dataPreventivo});
-      }
+    await guardar({action:'saveMantenimiento', data:dataFinal});
+    let aviso='Mantenimiento guardado ✓';
+    if(nuevaProg){
+      try{ await programarEquipo(equipoId, nuevaProg); aviso+=' · próximo preventivo: '+fd(nuevaProg.fecha); }
+      catch(e2){ alert('El mantenimiento sí se guardó, pero NO se pudo actualizar la fecha del próximo preventivo: '+e2.message+'\n\nProgramala con el botón 📅 del equipo.'); }
     }
-
-    toast('Mantenimiento guardado ✓');
+    toast(aviso, 3800);
     closeModalMant();
     await loadAll();
-  }catch(e){alert('Error: '+e.message);}
+  }catch(e){alert('No se guardó: '+e.message);}
   btn.disabled=false; btn.textContent='Guardar';
 }
 
 async function deleteMant(id){
   if(!confirm('¿Eliminar este registro de mantenimiento?'))return;
   try{
-    await apiPost({action:'deleteMantenimiento', id});
+    await guardar({action:'deleteMantenimiento', id});
     toast('Registro eliminado');
     await loadAll();
     // Refrescar bitácora si está abierta
@@ -914,28 +1210,32 @@ function openBitacora(equipoId){
     .sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
 
   const body=document.getElementById('bitacoraBody');
+  const totEq=mants.reduce((t,m)=>t+costosDe(m).total,0);
+  const pEq=proximaInfo(eq);
+  document.getElementById('bitacoraSubtitle').textContent+=' | Próximo preventivo: '+(pEq?fd(pEq.fecha)+(pEq.periodicidad?' ('+perTxt(pEq.periodicidad)+')':''):'sin programar')+' | Total pagado histórico: '+fmMoney(totEq);
   if(!mants.length){
     body.innerHTML='<div class="bitacora-empty">No hay registros de mantenimiento para este equipo.</div>';
   } else {
     body.innerHTML=mants.map(m=>`
       <div class="mant-item">
         <div class="mant-item-header">
-          <span class="mant-item-fecha">${fd(m.fecha)||'Sin fecha'}</span>
-          <span class="badge ${m.tipo==='Preventivo'?'badge-prev':'badge-corr'}">${m.tipo}</span>
+          <span class="mant-item-fecha">${m.fecha?fd(m.fecha):'📅 Programación'}</span>
+          ${m.resultado==='OK'?'<span class="badge badge-ok">✅ OK sin intervención</span>':`<span class="badge ${m.tipo==='Preventivo'?'badge-prev':'badge-corr'}">${m.tipo}</span>`}
           ${m.genera_preventivo==='true'?'<span class="badge" style="background:#FEF3CD;color:#854F0B">→ Preventivo generado</span>':''}
           <div style="margin-left:auto;display:flex;gap:4px">
-            ${canRegistrarMant()?`<button class="ibtn" style="font-size:12px" title="Editar" onclick="openModalMant('${m.equipo_id}','${m.id}')">✏️</button>`:''}
+            ${canRegistrarMant()&&m.resultado!=='OK'?`<button class="ibtn" style="font-size:12px" title="Editar" onclick="openModalMant('${m.equipo_id}','${m.id}')">✏️</button>`:''}
             ${canDeleteMant()?`<button class="ibtn" style="font-size:12px;color:var(--red)" title="Eliminar" onclick="deleteMant('${m.id}')">🗑️</button>`:''}
           </div>
         </div>
-        <div class="mant-item-body">${m.descripcion||'—'}</div>
+        <div class="mant-item-body">${esc(m.descripcion||'—')}</div>
+        ${m.resultado==='OK'?`<div class="mant-item-body" style="color:#137333;margin-top:4px">Autorizó: <b>${esc(m.autorizado_por||'Dirección')}</b>${m.autorizado_ts?' · '+fd(String(m.autorizado_ts).substring(0,10)):''}</div>`:''}
         ${m.causa_falla?`<div class="mant-item-body" style="color:var(--red);margin-top:4px">⚠ Causa: ${m.causa_falla}</div>`:''}
         <div class="mant-meta">
           ${m.proveedor?`<div class="mant-meta-item">Proveedor: <span>${m.proveedor}</span></div>`:''}
           ${m.tecnico?`<div class="mant-meta-item">Técnico: <span>${m.tecnico}</span></div>`:''}
-          ${m.costo?`<div class="mant-meta-item">Costo: <span>${fmCosto(m.costo)}</span></div>`:''}
+          ${costosDe(m).total?`<div class="mant-meta-item">Pagado: <span>${costoTxt(m)}</span></div>`:''}
           ${m.periodicidad?`<div class="mant-meta-item">Periodicidad: <span>Cada ${m.periodicidad} mes(es)</span></div>`:''}
-          ${m.proxima_fecha?`<div class="mant-meta-item">Próximo: <span style="color:${diasHasta(m.proxima_fecha)<0?'var(--red)':diasHasta(m.proxima_fecha)<=15?'var(--yellow)':'inherit'}">${fd(m.proxima_fecha)}</span></div>`:''}
+          ${m.proxima_fecha?`<div class="mant-meta-item">Próximo indicado: <span>${fd(m.proxima_fecha)}</span></div>`:''}
           ${m.observaciones?`<div class="mant-meta-item">Obs: <span>${m.observaciones}</span></div>`:''}
         </div>
       </div>`).join('');
@@ -956,12 +1256,12 @@ function descargaCSV(){
   const mants=mantenimientos
     .filter(m=>m.equipo_id===bitacoraEquipoId)
     .sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
-  const cols=['Fecha','Tipo','Descripción','Proveedor','Técnico','Costo','Periodicidad','Próxima fecha','Causa falla','Observaciones'];
-  const rows=mants.map(m=>[
-    m.fecha||'',m.tipo||'',m.descripcion||'',m.proveedor||'',m.tecnico||'',
-    m.costo||'',m.periodicidad?'Cada '+m.periodicidad+' mes(es)':'',
-    m.proxima_fecha||'',m.causa_falla||'',m.observaciones||''
-  ]);
+  const cols=['Fecha','Tipo','Resultado','Descripción','Proveedor','Técnico','Con factura (sin IVA)','IVA','Sin factura','Total pagado','Periodicidad','Próxima fecha','Causa falla','Observaciones','Autorizó'];
+  const rows=mants.map(m=>{const c=costosDe(m);return[
+    m.fecha||'',m.tipo||'',m.resultado==='OK'?'OK sin intervención':'',m.descripcion||'',m.proveedor||'',m.tecnico||'',
+    c.cf||'',c.iva||'',c.csf||'',c.total||'',m.periodicidad?'Cada '+m.periodicidad+' mes(es)':'',
+    m.proxima_fecha||'',m.causa_falla||'',m.observaciones||'',m.autorizado_por||''
+  ];});
   let csv=cols.join(',')+'\n';
   rows.forEach(r=>{csv+=r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')+'\n';});
   const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
@@ -1041,21 +1341,21 @@ function descargaPDF(){
     doc.autoTable({
       startY:y,
       margin:{left:M,right:M},
-      head:[['Fecha','Tipo','Descripción / Trabajo realizado','Proveedor','Técnico','Costo']],
-      body:mants.map(m=>[
+      head:[['Fecha','Tipo','Descripción / Trabajo realizado','Proveedor','Técnico','Total pagado']],
+      body:mants.map(m=>{const c=costosDe(m);return[
         fd(m.fecha)||'—',
-        m.tipo||'—',
-        (m.descripcion||'—')+(m.causa_falla?'\nCausa: '+m.causa_falla:'')+(m.observaciones?'\nObs: '+m.observaciones:''),
+        m.resultado==='OK'?'OK sin interv.':(m.tipo||'—'),
+        (m.descripcion||'—')+(m.causa_falla?'\nCausa: '+m.causa_falla:'')+(m.observaciones?'\nObs: '+m.observaciones:'')+(m.resultado==='OK'?'\nAutorizó: '+(m.autorizado_por||'Dirección'):''),
         m.proveedor||'—',
         m.tecnico||'—',
-        fmCosto(m.costo)
-      ]),
+        c.total?fmMoney(c.total)+(c.cf?'\nc/fact. '+fmMoney(c.cf)+' + IVA '+fmMoney(c.iva):'')+(c.csf?'\ns/fact. '+fmMoney(c.csf):''):'—'
+      ];}),
       styles:{fontSize:8,cellPadding:3,valign:'top'},
       headStyles:{fillColor:[27,42,74],textColor:255,fontStyle:'bold',fontSize:8},
       alternateRowStyles:{fillColor:[248,249,252]},
       columnStyles:{
-        0:{cellWidth:22},1:{cellWidth:20},2:{cellWidth:70},
-        3:{cellWidth:32},4:{cellWidth:28},5:{cellWidth:22}
+        0:{cellWidth:20},1:{cellWidth:20},2:{cellWidth:60},
+        3:{cellWidth:30},4:{cellWidth:26},5:{cellWidth:32}
       }
     });
   }
@@ -1065,9 +1365,269 @@ function descargaPDF(){
   doc.setFillColor(248,249,252);
   doc.rect(0,pageH-12,W,12,'F');
   doc.setTextColor(107,122,153);doc.setFontSize(8);
-  doc.text('Generado: '+fd(today())+'   |   Total registros: '+mants.length+'   |   ALLTANSA Pressure Vessels',W/2,pageH-4,{align:'center'});
+  doc.text('Generado: '+fd(today())+'   |   Total registros: '+mants.length+'   |   Total pagado: '+fmMoney(mants.reduce((t,m)=>t+costosDe(m).total,0))+'   |   ALLTANSA Pressure Vessels',W/2,pageH-4,{align:'center'});
 
   doc.save('Bitacora_'+(eq.nombre||'equipo').replace(/\s+/g,'_')+'_'+today()+'.pdf');
+  toast('PDF descargado ✓');
+}
+
+// ===================================================
+// PROGRAMAR PREVENTIVO (dic 2026)
+// La programación vive en el equipo (hoja Maquinaria): prev_modo='equipo',
+// prev_proxima, prev_periodicidad, prev_nota. saveMaquinaria reescribe la
+// fila completa, por eso siempre se manda el equipo entero.
+// ===================================================
+async function programarEquipo(equipoId, prog){
+  const eq=equipos.find(e=>e.id===equipoId);
+  if(!eq) throw new Error('Equipo no encontrado');
+  const actual=proximaInfo(eq)||{};
+  const data=Object.assign({}, eq, {
+    prev_modo:'equipo',
+    prev_proxima: prog.fecha||'',
+    prev_periodicidad: prog.periodicidad!==undefined ? String(prog.periodicidad||'') : String(actual.periodicidad||''),
+    prev_nota: prog.nota!==undefined ? prog.nota : (eq.prev_nota||''),
+    prev_prog_por: CU ? CU.name+' ('+CU.area+')' : '',
+    prev_prog_ts: new Date().toISOString()
+  });
+  await guardar({action:'saveMaquinaria', data});
+  Object.assign(eq, data); // reflejar de inmediato sin esperar la recarga
+}
+
+function cerrarModal(id){ document.getElementById(id).classList.add('hidden'); }
+
+function openModalProg(equipoId){
+  const eq=equipos.find(e=>e.id===equipoId); if(!eq)return;
+  progEqId=equipoId;
+  const p=proximaInfo(eq), sem=semaforo(eq);
+  document.getElementById('progSub').textContent=eq.id+' — '+eq.nombre+(eq.area?' · '+eq.area:'');
+  document.getElementById('progActual').innerHTML = p
+    ? `Programado para el <b>${fd(p.fecha)}</b>${p.periodicidad?' ('+perTxt(p.periodicidad)+')':''} · <span class="sem-badge ${sem.cls}" style="padding:1px 7px"><span class="sem sem-${sem.cls}"></span>${sem.lbl}</span>${p.origen==='registro'?'<br><span style="color:var(--muted)">Viene de un registro anterior; al guardar queda programado en el equipo.</span>':''}`
+    : 'Este equipo todavía <b>no tiene preventivo programado</b>.';
+  document.getElementById('progPer').value = p&&p.periodicidad ? p.periodicidad : '';
+  document.getElementById('progFecha').value = p ? p.fecha : '';
+  document.getElementById('progNota').value = p ? (p.nota||'') : '';
+  if(!p && document.getElementById('progPer').value) progCalcFecha();
+  document.getElementById('progQuitar').style.display = p ? '' : 'none';
+  document.getElementById('modalProg').classList.remove('hidden');
+}
+function progCalcFecha(){
+  const per=document.getElementById('progPer').value; if(!per)return;
+  const eq=equipos.find(e=>e.id===progEqId);
+  const ult=eq?mantenimientos.filter(m=>m.equipo_id===eq.id&&m.tipo==='Preventivo'&&m.fecha).sort((a,b)=>b.fecha.localeCompare(a.fecha))[0]:null;
+  // Desde el último preventivo hecho; si no hay, desde hoy. Siempre se puede ajustar a mano.
+  let f=sumarMeses(ult?ult.fecha:today(), per);
+  if(diasHasta(f)<0) f=sumarMeses(today(), per);
+  document.getElementById('progFecha').value=f;
+}
+async function saveProg(){
+  const per=document.getElementById('progPer').value, fecha=document.getElementById('progFecha').value;
+  if(!per){alert('Elige la periodicidad.');return;}
+  if(!fecha){alert('Indica la fecha del próximo preventivo.');return;}
+  if(diasHasta(fecha)<0 && !confirm('La fecha que pusiste ya pasó ('+fd(fecha)+'): el equipo quedará como VENCIDO. ¿Guardar así?'))return;
+  const btn=document.getElementById('btnSaveProg'); btn.disabled=true; btn.textContent='Guardando...';
+  try{
+    await programarEquipo(progEqId,{fecha, periodicidad:per, nota:document.getElementById('progNota').value.trim()});
+    toast('Preventivo programado para el '+fd(fecha)+' ✓', 3500);
+    cerrarModal('modalProg'); renderAll(); loadAll();
+  }catch(e){alert('No se guardó: '+e.message);}
+  btn.disabled=false; btn.textContent='Guardar';
+}
+async function quitarProg(){
+  if(!confirm('¿Quitar la programación del preventivo de este equipo? Ya no generará avisos hasta que lo vuelvas a programar.'))return;
+  try{
+    await programarEquipo(progEqId,{fecha:'', nota:''});
+    toast('Programación quitada'); cerrarModal('modalProg'); renderAll(); loadAll();
+  }catch(e){alert('No se guardó: '+e.message);}
+}
+
+// ===================================================
+// OK "EN ÓPTIMAS CONDICIONES" — solo Dirección (dic 2026)
+// Queda como preventivo con resultado='OK', costo $0. El servidor vuelve a
+// validar que sea Dirección y toma de la sesión quién autorizó.
+// ===================================================
+function openModalOk(equipoId){
+  if(!isDir()){alert('Solo Dirección puede dar el OK.');return;}
+  const eq=equipos.find(e=>e.id===equipoId); if(!eq)return;
+  okEqId=equipoId;
+  const p=proximaInfo(eq);
+  document.getElementById('okSub').textContent=eq.id+' — '+eq.nombre+(p?' · programado '+fd(p.fecha):'');
+  document.getElementById('okFecha').value=today();
+  document.getElementById('okPer').value=p&&p.periodicidad?p.periodicidad:'';
+  document.getElementById('okNota').value='';
+  document.getElementById('okProx').value='';
+  okCalcFecha();
+  document.getElementById('modalOk').classList.remove('hidden');
+}
+function okCalcFecha(){
+  const per=document.getElementById('okPer').value, f=document.getElementById('okFecha').value;
+  if(per&&f) document.getElementById('okProx').value=sumarMeses(f, per);
+}
+async function saveOk(){
+  const eq=equipos.find(e=>e.id===okEqId); if(!eq)return;
+  const fecha=document.getElementById('okFecha').value, per=document.getElementById('okPer').value, prox=document.getElementById('okProx').value;
+  if(!fecha){alert('Indica la fecha de la revisión.');return;}
+  if(!per||!prox){alert('Indica la periodicidad y el siguiente preventivo.');return;}
+  const btn=document.getElementById('btnSaveOk'); btn.disabled=true; btn.textContent='Guardando...';
+  const nota=document.getElementById('okNota').value.trim();
+  const data={
+    id:'MANT-'+Date.now(), equipo_id:eq.id, equipo_nombre:eq.nombre, tipo:'Preventivo', resultado:'OK',
+    fecha, descripcion:'Revisión preventiva: equipo funcionando en óptimas condiciones — sin intervención.',
+    proveedor:'', tecnico:'', costo:'', costo_factura:'', costo_sin_factura:'',
+    observaciones:nota, proxima_fecha:prox, periodicidad:per, causa_falla:'', genera_preventivo:'false',
+    createdAt:today(), createdBy:CU.name+' ('+CU.area+')'
+  };
+  try{
+    await guardar({action:'saveMantenimiento', data});
+    try{ await programarEquipo(eq.id,{fecha:prox, periodicidad:per}); }
+    catch(e2){ alert('El OK sí quedó registrado, pero NO se movió la fecha del próximo preventivo: '+e2.message+'\n\nProgramala con el botón 📅.'); }
+    toast('✅ OK registrado · siguiente preventivo: '+fd(prox), 3800);
+    cerrarModal('modalOk'); await loadAll();
+  }catch(e){alert('No se guardó: '+e.message);}
+  btn.disabled=false; btn.textContent='✅ Dar OK';
+}
+
+// ===================================================
+// REPORTE DE COSTOS POR EQUIPO (dic 2026)
+// Total pagado = con factura + IVA 16 % + sin factura. Solo cuenta
+// mantenimientos con fecha de ejecución dentro del periodo.
+// ===================================================
+const REP={abiertos:{}};
+function abrirReporteCostos(){
+  const areas=[...new Set(equipos.map(e=>e.area).filter(Boolean))].sort();
+  const sel=document.getElementById('repArea'), prev=sel.value;
+  sel.innerHTML='<option value="">Todas las áreas</option>'+areas.map(a=>`<option>${esc(a)}</option>`).join('');
+  if(prev&&areas.includes(prev)) sel.value=prev;
+  document.getElementById('repCostos').classList.remove('hidden');
+  document.body.style.overflow='hidden';
+  repCambio();
+}
+function cerrarReporteCostos(){ document.getElementById('repCostos').classList.add('hidden'); document.body.style.overflow=''; }
+function repRango(){
+  const per=document.getElementById('repPer').value, y=new Date().getFullYear();
+  if(per==='anio') return [y+'-01-01', y+'-12-31', 'Año '+y];
+  if(per==='anioAnt') return [(y-1)+'-01-01', (y-1)+'-12-31', 'Año '+(y-1)];
+  if(per==='12m'){ const d=new Date(); d.setFullYear(d.getFullYear()-1); d.setDate(d.getDate()+1); const ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); return [ds, today(), 'Últimos 12 meses ('+fd(ds)+' a '+fd(today())+')']; }
+  if(per==='rango'){ const a=document.getElementById('repDesde').value, b=document.getElementById('repHasta').value; return [a, b, (a?fd(a):'inicio')+' a '+(b?fd(b):'hoy')]; }
+  return ['', '', 'Todo el historial'];
+}
+function repDatos(){
+  const [desde, hasta, etiqueta]=repRango();
+  const area=document.getElementById('repArea').value, tipo=document.getElementById('repTipo').value;
+  const eqPorId={}; equipos.forEach(e=>eqPorId[e.id]=e);
+  const regs=mantenimientos.filter(m=>{
+    if(!m.fecha) return false;
+    const f=String(m.fecha).substring(0,10);
+    if(desde && f<desde) return false;
+    if(hasta && f>hasta) return false;
+    if(tipo!=='todos' && m.tipo!==tipo) return false;
+    const eq=eqPorId[m.equipo_id];
+    if(area && (!eq || eq.area!==area)) return false;
+    return true;
+  });
+  const grupos={};
+  regs.forEach(m=>{
+    const eq=eqPorId[m.equipo_id];
+    const g=grupos[m.equipo_id]||(grupos[m.equipo_id]={id:m.equipo_id, nombre:eq?eq.nombre:(m.equipo_nombre||m.equipo_id)+' (eliminado)', area:eq?eq.area||'':'', baja:eq?eq.estatus==='Baja':false, n:0, nPrev:0, nCorr:0, nOk:0, cf:0, csf:0, iva:0, total:0, totPrev:0, totCorr:0, ultimo:'', regs:[]});
+    const c=costosDe(m);
+    g.n++; if(m.tipo==='Correctivo'){g.nCorr++; g.totCorr+=c.total;} else {g.nPrev++; g.totPrev+=c.total;} if(m.resultado==='OK')g.nOk++;
+    g.cf+=c.cf; g.csf+=c.csf; g.iva+=c.iva; g.total+=c.total;
+    if(String(m.fecha)>g.ultimo) g.ultimo=String(m.fecha);
+    g.regs.push(m);
+  });
+  const filas=Object.values(grupos).map(g=>{['cf','csf','iva','total','totPrev','totCorr'].forEach(k=>g[k]=r2(g[k])); g.regs.sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha))); return g;})
+    .sort((a,b)=>b.total-a.total||a.nombre.localeCompare(b.nombre));
+  const T={n:0,nPrev:0,nCorr:0,nOk:0,cf:0,csf:0,iva:0,total:0,totPrev:0,totCorr:0};
+  filas.forEach(g=>Object.keys(T).forEach(k=>T[k]+=g[k]));
+  ['cf','csf','iva','total','totPrev','totCorr'].forEach(k=>T[k]=r2(T[k]));
+  const anteriores=regs.filter(m=>costosDe(m).anterior).length;
+  return {filas, T, etiqueta, area, tipo, anteriores};
+}
+function repCambio(){
+  document.getElementById('repRango').style.display = document.getElementById('repPer').value==='rango' ? 'flex' : 'none';
+  repPintar();
+}
+function repToggle(id){ REP.abiertos[id]=!REP.abiertos[id]; repPintar(); }
+function repPintar(){
+  const D=repDatos(), T=D.T;
+  const kp=(cls,l,v,sub)=>`<div class="rkpi ${cls}"><span>${l}</span><b>${v}</b>${sub?`<small>${sub}</small>`:''}</div>`;
+  let h='<div class="rkpis">'+
+    kp('princ','Total pagado',fmMoney(T.total),esc(D.etiqueta))+
+    kp('','Con factura (sin IVA)',fmMoney(T.cf),'')+
+    kp('','IVA 16 %',fmMoney(T.iva),'')+
+    kp('','Sin factura',fmMoney(T.csf),'')+
+    kp('','Preventivo / Correctivo',fm0(T.totPrev)+' / '+fm0(T.totCorr),T.n+' mantenimiento'+(T.n===1?'':'s')+(T.nOk?' · '+T.nOk+' OK sin intervención':''))+
+  '</div>';
+  if(!D.filas.length){
+    h+='<div class="card"><div class="empty">No hay mantenimientos con estos filtros.</div></div>';
+  } else {
+    h+='<div class="card"><div class="table-wrap" style="max-height:none"><table class="rtab"><thead><tr>'+
+      '<th>Equipo</th><th>Área</th><th class="num">Mant.</th><th class="num">Con factura</th><th class="num">IVA</th><th class="num">Sin factura</th><th class="num">Total pagado</th><th class="num">Preventivo</th><th class="num">Correctivo</th><th>Último</th></tr></thead><tbody>';
+    D.filas.forEach(g=>{
+      const ab=!!REP.abiertos[g.id];
+      h+=`<tr class="eq" onclick="repToggle('${esc(g.id)}')"><td>${ab?'▾':'▸'} ${esc(g.nombre)}${g.baja?' <span class="badge" style="background:#F1F3F4;color:#5F6368">Baja</span>':''}</td><td>${esc(g.area||'—')}</td>`+
+        `<td class="num" title="${g.nPrev} preventivo(s), ${g.nCorr} correctivo(s)${g.nOk?', '+g.nOk+' OK':''}">${g.n}</td><td class="num">${fmMoney(g.cf)}</td><td class="num">${fmMoney(g.iva)}</td><td class="num">${fmMoney(g.csf)}</td><td class="num"><b>${fmMoney(g.total)}</b></td><td class="num">${fmMoney(g.totPrev)}</td><td class="num">${fmMoney(g.totCorr)}</td><td>${fd(g.ultimo)}</td></tr>`;
+      if(ab) g.regs.forEach(m=>{const c=costosDe(m);
+        h+=`<tr class="det"><td colspan="3"><div class="desc">${fd(m.fecha)} · ${m.resultado==='OK'?'<span class="badge badge-ok">✅ OK</span>':`<span class="badge ${m.tipo==='Preventivo'?'badge-prev':'badge-corr'}">${m.tipo}</span>`} ${esc((m.descripcion||'').slice(0,120))}${m.proveedor?' · <i>'+esc(m.proveedor)+'</i>':''}</div></td>`+
+          `<td class="num">${fmMoney(c.cf)}</td><td class="num">${fmMoney(c.iva)}</td><td class="num">${fmMoney(c.csf)}</td><td class="num"><b>${fmMoney(c.total)}</b></td><td colspan="3">${c.anterior?'<span style="color:var(--muted)">registro anterior: costo tomado con factura</span>':''}</td></tr>`;});
+    });
+    h+=`<tr class="tot"><td colspan="2">TOTAL · ${D.filas.length} equipo${D.filas.length===1?'':'s'}</td><td class="num">${T.n}</td><td class="num">${fmMoney(T.cf)}</td><td class="num">${fmMoney(T.iva)}</td><td class="num">${fmMoney(T.csf)}</td><td class="num">${fmMoney(T.total)}</td><td class="num">${fmMoney(T.totPrev)}</td><td class="num">${fmMoney(T.totCorr)}</td><td></td></tr>`;
+    h+='</tbody></table></div></div>';
+  }
+  h+=`<div class="rnota">Total pagado = importe con factura + IVA 16 % + importe sin factura. Los importes se capturan sin IVA. Toca un equipo para ver cada mantenimiento.${D.anteriores?' '+D.anteriores+' registro'+(D.anteriores===1?'':'s')+' de antes de dic 2026 (un solo costo) se tomaron como "con factura, sin IVA" y se les sumó el IVA.':''}</div>`;
+  document.getElementById('repCuerpo').innerHTML=h;
+}
+function repNombreArchivo(ext){ return 'Costos_Mantenimiento_'+repRango()[2].replace(/[^\wáéíóúñÁÉÍÓÚÑ]+/g,'_').replace(/_+$/,'')+'_'+today()+'.'+ext; }
+function repExcel(){
+  if(!window.XLSX){alert('La librería de Excel no cargó. Recarga la página.');return;}
+  const D=repDatos();
+  const res=[['Costos de mantenimiento por equipo — '+D.etiqueta+(D.area?' — Área: '+D.area:'')+(D.tipo!=='todos'?' — Solo '+D.tipo.toLowerCase():'')],[],
+    ['Equipo','Área','Mantenimientos','Preventivos','Correctivos','OK sin intervención','Con factura (sin IVA)','IVA 16%','Sin factura','Total pagado','Total preventivo','Total correctivo','Último']];
+  D.filas.forEach(g=>res.push([g.nombre,g.area,g.n,g.nPrev,g.nCorr,g.nOk,g.cf,g.iva,g.csf,g.total,g.totPrev,g.totCorr,g.ultimo]));
+  res.push(['TOTAL','',D.T.n,D.T.nPrev,D.T.nCorr,D.T.nOk,D.T.cf,D.T.iva,D.T.csf,D.T.total,D.T.totPrev,D.T.totCorr,'']);
+  const det=[['Equipo','Área','Fecha','Tipo','Resultado','Descripción','Proveedor','Técnico','Con factura (sin IVA)','IVA 16%','Sin factura','Total pagado','Autorizó']];
+  D.filas.forEach(g=>g.regs.slice().reverse().forEach(m=>{const c=costosDe(m);det.push([g.nombre,g.area,m.fecha,m.tipo,m.resultado==='OK'?'OK sin intervención':'',m.descripcion||'',m.proveedor||'',m.tecnico||'',c.cf,c.iva,c.csf,c.total,m.autorizado_por||'']);}));
+  const wb=XLSX.utils.book_new();
+  const ws1=XLSX.utils.aoa_to_sheet(res), ws2=XLSX.utils.aoa_to_sheet(det);
+  ws1['!cols']=[{wch:30},{wch:14},{wch:8},{wch:8},{wch:8},{wch:8},{wch:16},{wch:13},{wch:13},{wch:15},{wch:15},{wch:15},{wch:12}];
+  ws2['!cols']=[{wch:28},{wch:14},{wch:11},{wch:11},{wch:12},{wch:50},{wch:22},{wch:18},{wch:16},{wch:12},{wch:12},{wch:14},{wch:18}];
+  const fmt=(ws,cols,r0)=>{const rg=XLSX.utils.decode_range(ws['!ref']);for(let r=r0;r<=rg.e.r;r++)cols.forEach(c=>{const a=XLSX.utils.encode_cell({r,c});if(ws[a]&&typeof ws[a].v==='number')ws[a].z='$#,##0.00';});};
+  fmt(ws1,[6,7,8,9,10,11],3); fmt(ws2,[8,9,10,11],1);
+  XLSX.utils.book_append_sheet(wb,ws1,'Por equipo'); XLSX.utils.book_append_sheet(wb,ws2,'Detalle');
+  XLSX.writeFile(wb, repNombreArchivo('xlsx'));
+  toast('Excel descargado ✓');
+}
+function repPDF(){
+  if(!window.jspdf){alert('Librería PDF no disponible. Recarga la página.');return;}
+  const D=repDatos();
+  const {jsPDF}=window.jspdf;
+  const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'letter'});
+  const W=279.4, M=12;
+  doc.setFillColor(27,42,74); doc.rect(0,0,W,18,'F');
+  doc.setTextColor(255,255,255); doc.setFontSize(12); doc.setFont('helvetica','bold');
+  doc.text('COSTOS DE MANTENIMIENTO POR EQUIPO',M,11);
+  doc.setFontSize(9); doc.setFont('helvetica','normal');
+  doc.text(D.etiqueta+(D.area?'  ·  Área: '+D.area:'')+(D.tipo!=='todos'?'  ·  Solo '+D.tipo.toLowerCase():''),W-M,11,{align:'right'});
+  doc.setTextColor(27,42,74); doc.setFontSize(10); doc.setFont('helvetica','bold');
+  doc.text('Total pagado: '+fmMoney(D.T.total)+'     Con factura: '+fmMoney(D.T.cf)+'     IVA: '+fmMoney(D.T.iva)+'     Sin factura: '+fmMoney(D.T.csf),M,26);
+  doc.autoTable({
+    startY:30, margin:{left:M,right:M},
+    head:[['Equipo','Área','Mant.','Con factura','IVA 16%','Sin factura','Total pagado','Preventivo','Correctivo','Último']],
+    body:D.filas.map(g=>[g.nombre,g.area||'—',g.n,fmMoney(g.cf),fmMoney(g.iva),fmMoney(g.csf),fmMoney(g.total),fmMoney(g.totPrev),fmMoney(g.totCorr),fd(g.ultimo)]),
+    foot:[['TOTAL','',D.T.n,fmMoney(D.T.cf),fmMoney(D.T.iva),fmMoney(D.T.csf),fmMoney(D.T.total),fmMoney(D.T.totPrev),fmMoney(D.T.totCorr),'']],
+    styles:{fontSize:8,cellPadding:2.2}, headStyles:{fillColor:[27,42,74],fontSize:8}, footStyles:{fillColor:[238,241,247],textColor:[27,42,74],fontStyle:'bold'},
+    columnStyles:{2:{halign:'right'},3:{halign:'right'},4:{halign:'right'},5:{halign:'right'},6:{halign:'right',fontStyle:'bold'},7:{halign:'right'},8:{halign:'right'}}
+  });
+  const det=[]; D.filas.forEach(g=>g.regs.slice().reverse().forEach(m=>{const c=costosDe(m);det.push([g.nombre,fd(m.fecha),m.resultado==='OK'?'OK sin interv.':m.tipo,(m.descripcion||'').slice(0,90),m.proveedor||'—',fmMoney(c.cf),fmMoney(c.iva),fmMoney(c.csf),fmMoney(c.total)]);}));
+  if(det.length){
+    doc.addPage(); doc.setTextColor(27,42,74); doc.setFontSize(11); doc.setFont('helvetica','bold'); doc.text('Detalle de mantenimientos',M,14);
+    doc.autoTable({startY:18, margin:{left:M,right:M},
+      head:[['Equipo','Fecha','Tipo','Descripción','Proveedor','Con factura','IVA','Sin factura','Total']], body:det,
+      styles:{fontSize:7.5,cellPadding:1.8,valign:'top'}, headStyles:{fillColor:[27,42,74],fontSize:7.5},
+      columnStyles:{0:{cellWidth:38},1:{cellWidth:20},2:{cellWidth:20},3:{cellWidth:75},5:{halign:'right'},6:{halign:'right'},7:{halign:'right'},8:{halign:'right',fontStyle:'bold'}}});
+  }
+  const n=doc.getNumberOfPages();
+  for(let i=1;i<=n;i++){ doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(107,122,153); doc.text('Generado: '+fd(today())+'  ·  Total pagado = con factura + IVA 16 % + sin factura  ·  ALLTANSA  ·  Pág. '+i+' de '+n, W/2, 210, {align:'center'}); }
+  doc.save(repNombreArchivo('pdf'));
   toast('PDF descargado ✓');
 }
 
@@ -1108,6 +1668,8 @@ try{
     }
   }
 }catch(e){}
+
+document.addEventListener('keydown',e=>{ if(e.key==='Escape' && !document.getElementById('repCostos').classList.contains('hidden')) cerrarReporteCostos(); });
 
 // Cerrar modales al click fuera
 // Modales solo se cierran con botones Guardar / Cancelar — no al click fuera

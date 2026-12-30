@@ -530,7 +530,7 @@ textarea{resize:vertical;min-height:58px}
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <!-- Bitácora por pedido (PROTOTIPO dic 2026). Para quitarla: borra esta línea y chat.js.
      Si chat.js no existe o falla, el Board funciona igual (los enganches regresan ''). -->
-<script src="chat.js?v=2026-12-29-1600"></script>
+<script src="chat.js?v=2026-12-30-1700"></script>
 <style>
 /* ===================================================================
    VISTA CELULAR (dic 2026, aprobada por Alex con maquetas). TODO lo de
@@ -538,8 +538,22 @@ textarea{resize:vertical;min-height:58px}
    Etapa 1: barra superior con 🔔 en todos los módulos + menú "Más",
    barra inferior de máx. 4 módulos + "Más", y Admin compacto.
    =================================================================== */
+/* Franja de mantenimiento preventivo (dic 2026) — solo Dirección y Mantenimiento,
+   solo cuando hay equipos vencidos o a ≤15 días; si no, no ocupa espacio. */
+.mant-fr{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #F3C99B;border-left:5px solid #E8710A;border-radius:10px;padding:9px 14px;margin-bottom:12px}
+.mant-fr.roja{border-color:#F4B6AD;border-left-color:#C0391B}
+.mant-fr .ic{font-size:20px;line-height:1}
+.mant-fr .tx{flex:1;min-width:0}
+.mant-fr .tx b{font-size:13px;color:var(--navy)}
+.mant-fr .ls{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.5}
+.mant-fr .pl{display:inline-block;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:700;white-space:nowrap;margin-right:3px}
+.mant-fr .pl.r{background:#FCE8E6;color:#C0391B}.mant-fr .pl.o{background:#FEEFE3;color:#B3530A}.mant-fr .pl.y{background:#FEF7E0;color:#B06000}
+.mant-fr .go{background:var(--navy);color:#fff;border:none;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer;text-decoration:none}
 .mob-acts,.mob-kstrip,.mob-fbtn{display:none}
 @media(max-width:767px){
+  .mant-fr{flex-wrap:wrap;gap:8px;padding:9px 11px;margin-bottom:10px}
+  .mant-fr .ls .nm{display:none}
+  .mant-fr .go{flex:1 1 100%;text-align:center;padding:8px}
   .topbar{min-height:54px;padding:7px 10px!important;gap:8px!important}
   .topbar .mob-oculto{display:none!important}
   .topbar .topbar-left{min-width:0;flex:1 1 auto!important;overflow:hidden}
@@ -741,6 +755,7 @@ textarea{resize:vertical;min-height:58px}
     <div id="aUBar" class="user-bar"></div>
     <div id="aLB" class="lb"><span class="spinner"></span> Cargando...</div>
     <div id="aC" class="hidden">
+      <div id="aMantFr"></div>
       <div id="aSR"></div>
       <!-- dic 2026: chips (con conteo) + buscador en el mismo bloque; si no caben en una línea, se acomodan en dos -->
       <div id="aFiltrosWrap" style="display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-bottom:10px">
@@ -2813,6 +2828,8 @@ function renderActiveView(){
   if(!document.getElementById('iw').classList.contains('hidden'))renderIng();
   // Módulo de Calidad
   if(!document.getElementById('qw').classList.contains('hidden'))renderCal();
+  // Mantenimiento preventivo (dic 2026): franja + datos de la 🔔 — con su propio límite de 4 min
+  try{mantCargar(false);}catch(e){}
 }
 
 // ===== SEMÁFORO / ETAPA =====
@@ -9317,8 +9334,49 @@ function sessionValida(u){
   return(Date.now()-u.loginAt)<SESSION_HOURS*3600*1000;
 }
 
+// ===== MANTENIMIENTO PREVENTIVO EN EL BOARD (dic 2026) =====
+// Solo Dirección y Mantenimiento. Lee getAlertasMant (equipos vencidos o a
+// ≤15 días; ver apps_script.js) y: 1) pinta la franja arriba del Admin;
+// 2) deja la lista en window.MANT_ALERTAS para la 🔔 de chat.js.
+// No toca pedidos ni ningún otro dato. Para apagarlo: MANT_FRANJA_ACTIVA=false.
+const MANT_FRANJA_ACTIVA=true;
+window.MANT_ALERTAS=null;
+let _mantTs=0,_mantCargando=false,_mantQuien='';
+function mantVeAlertas(){return MANT_FRANJA_ACTIVA&&CU&&['Dirección','Mantenimiento'].includes(CU.area);}
+async function mantCargar(force){
+  if(!mantVeAlertas()){ if(window.MANT_ALERTAS){window.MANT_ALERTAS=null;mantFranja();mantAvisarCampana();} return; }
+  if(_mantQuien!==CU.email){_mantQuien=CU.email;_mantTs=0;window.MANT_ALERTAS=null;}
+  if(_mantCargando)return;
+  if(!force&&Date.now()-_mantTs<4*60*1000){mantFranja();return;}
+  _mantCargando=true;
+  try{
+    const r=await apiPost({action:'getAlertasMant'});
+    if(r&&Array.isArray(r.alertas)){window.MANT_ALERTAS=r.alertas;_mantTs=Date.now();}
+  }catch(e){/* sin conexión: se queda lo último que sí llegó */}
+  _mantCargando=false;
+  mantFranja();mantAvisarCampana();
+}
+function mantAvisarCampana(){try{if(window.ChatPedidos&&ChatPedidos.mantActualizado)ChatPedidos.mantActualizado();}catch(e){}}
+function mantCuando(a){
+  if(a.dias<0)return 'vencido hace '+Math.abs(a.dias)+' día'+(a.dias===-1?'':'s');
+  if(a.dias===0)return 'toca hoy';
+  return 'en '+a.dias+' día'+(a.dias===1?'':'s')+' ('+fd(a.proxima_fecha)+')';
+}
+function mantFranja(){
+  const el=document.getElementById('aMantFr'); if(!el)return;
+  const L=(mantVeAlertas()&&window.MANT_ALERTAS)||[];
+  if(!L.length){el.innerHTML='';return;}
+  const n={vencido:0,semana:0,proximo:0}; L.forEach(a=>{if(n[a.nivel]!==undefined)n[a.nivel]++;});
+  const pl=(cls,k,t)=>n[k]?'<span class="pl '+cls+'">'+n[k]+' '+t+'</span>':'';
+  const nombres=L.slice(0,4).map(a=>escHtml(a.equipo_nombre)+' '+mantCuando(a)).join(' · ')+(L.length>4?' · y '+(L.length-4)+' más':'');
+  el.innerHTML='<div class="mant-fr'+(n.vencido?' roja':'')+'"><span class="ic">🔧</span><div class="tx"><b>Mantenimiento preventivo</b>'+
+    '<div class="ls">'+pl('r','vencido',n.vencido===1?'vencido':'vencidos')+pl('o','semana','esta semana')+pl('y','proximo','en 15 días')+'<span class="nm"> '+nombres+'</span></div></div>'+
+    '<a class="go" href="mantenimiento.html?f=atencion" target="_blank" rel="noopener">Ver programa →</a></div>';
+}
+
 function doLogout(){
   CU=null;orders=[];inventory=[];
+  window.MANT_ALERTAS=null;_mantTs=0;_mantQuien='';try{mantFranja();mantAvisarCampana();}catch(e){}
   try{localStorage.removeItem('alltansa_user');}catch(e){}
   document.getElementById('lw').classList.remove('hidden');
   ['aw','pw','cw','sw','hw'].forEach(id=>document.getElementById(id).classList.add('hidden'));
@@ -12037,7 +12095,7 @@ async function revertirSinFactura(oid) {
 // Cada vez que se suba un index.html nuevo, hay que subir también un
 // version.json con la llave "index" actualizada (sin tocar la de
 // "cotizaciones" si no cambió). (Ver instrucciones_activas.md — regla crítica.)
-const APP_VERSION = '2026-12-29-1600';
+const APP_VERSION = '2026-12-30-1700';
 
 let _versionCheckTimer = null;
 
