@@ -5757,9 +5757,18 @@ function calcFacturadoPorConcepto(desde,hasta){
   return r;
 }
 
+// % cobrado del Reporte Ejecutivo: cobrado (con IVA) ÷ venta CON IVA (dic 2026)
+function rptPct(parte,ventasIva){return ventasIva>0?Math.round((parte/ventasIva)*100):0;}
+
 function calcReporte(pedidos,desde,hasta){
   const total=pedidos.length;
   const ventas=pedidos.reduce(function(s,o){return s+totalPedido(o);},0); // venta, sin IVA
+  // FIX (dic 2026, decisión de Alex): lo cobrado son pagos reales (traen IVA)
+  // y "ventas" está sin IVA — el % cobrado salía 116 % en pedidos pagados al
+  // 100 %. Los porcentajes ahora se calculan contra la venta CON IVA, con la
+  // misma función que usa Contabilidad (IVA 16 %, retención de flete, NC y
+  // pedidos sin factura). "Ventas" se sigue mostrando sin IVA.
+  const ventasIva=pedidos.reduce(function(s,o){return s+totalConIvaPedido(o);},0);
   // Cobrado: dinero REAL cobrado EN EL RANGO seleccionado, agrupado por la
   // fecha REAL de cada abono (fecha_abono) — igual que "Depositado"
   // (Administración) y "Cobrado este mes" (Contabilidad).
@@ -5822,8 +5831,9 @@ function calcReporte(pedidos,desde,hasta){
   const porCliente={};
   pedidos.filter(function(o){return o.tipo!=='stk';}).forEach(function(o){
     const cli=(o.client||'Sin nombre').trim();
-    if(!porCliente[cli])porCliente[cli]={ventas:0,cobrado:0};
+    if(!porCliente[cli])porCliente[cli]={ventas:0,ventasIva:0,cobrado:0,pendiente:0};
     porCliente[cli].ventas+=totalPedido(o);
+    porCliente[cli].ventasIva+=totalConIvaPedido(o);
   });
   // Cobrado por cliente — mismo criterio (fecha real del abono, dentro del
   // rango), mapeado a cliente vía el pedido asociado a cada abono.
@@ -5841,16 +5851,24 @@ function calcReporte(pedidos,desde,hasta){
     if(hasta&&d>hasta)return;
     porCliente[cli].cobrado+=parseFloat(a.monto)||0;
   });
+  // Pendiente por cliente = venta con IVA − cobrado (misma base). Antes era
+  // ventas sin IVA − cobrado con IVA: salía negativo y se mostraba "—".
+  let pendienteClientes=0;
+  Object.keys(porCliente).forEach(function(k){
+    const c=porCliente[k];
+    c.pendiente=Math.max(0,Math.round((c.ventasIva-c.cobrado)*100)/100);
+    pendienteClientes+=c.pendiente;
+  });
   const lineas=calcVentasPorLinea(pedidos);
   const facturadoLinea=calcFacturadoPorConcepto(desde,hasta);
-  return{total,ventas,cobrado,cartera,clientes,cerrados,fluidos,porCliente,cobradoFueraDeRango,lineas,facturadoLinea};
+  return{total,ventas,ventasIva,pendienteClientes,cobrado,cartera,clientes,cerrados,fluidos,porCliente,cobradoFueraDeRango,lineas,facturadoLinea};
 }
 
 function calcPorMes(pedidos,desde,hasta){
   const meses={};
   const lbl=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
   function bucket(key,year,month){
-    if(!meses[key])meses[key]={label:lbl[month]+' '+year,pedidos:0,ventas:0,cobrado:0,cartera:0};
+    if(!meses[key])meses[key]={label:lbl[month]+' '+year,pedidos:0,ventas:0,ventasIva:0,cobrado:0,cartera:0};
     return meses[key];
   }
   // 1) Pedidos / Ventas / Cartera — por FOLIO (fechaDelPedido), mismo
@@ -5862,6 +5880,7 @@ function calcPorMes(pedidos,desde,hasta){
     const b=bucket(key,d.getFullYear(),d.getMonth());
     b.pedidos++;
     b.ventas+=totalPedido(o);
+    b.ventasIva+=totalConIvaPedido(o); // base del % cobrado (ver calcReporte)
     b.cartera+=(typeof ctSaldoCarteraReal==='function')?ctSaldoCarteraReal(o):0;
   });
   // 2) Cobrado — por la fecha REAL del abono (fecha_abono), igual que
@@ -5882,7 +5901,7 @@ function calcPorMes(pedidos,desde,hasta){
     b.cobrado+=parseFloat(a.monto)||0;
   });
   return Object.entries(meses).sort(function(a,b){return a[0].localeCompare(b[0]);}).map(function(e){
-    return Object.assign({},e[1],{cartera:Math.round(e[1].cartera),ventas:Math.round(e[1].ventas),cobrado:Math.round(e[1].cobrado)});
+    return Object.assign({},e[1],{cartera:Math.round(e[1].cartera),ventas:Math.round(e[1].ventas),ventasIva:Math.round(e[1].ventasIva),cobrado:Math.round(e[1].cobrado)});
   });
 }
 
@@ -6681,8 +6700,8 @@ async function renderReporte(){
   var grupoSel=document.getElementById('rptAgrupar')?document.getElementById('rptAgrupar').value:'';
   var mostrarMeses=porMes.length>1;
   var ticketProm=d.total>0?d.ventas/d.total:0;
-  var pctCob=d.ventas>0?Math.min(100,Math.round((d.cobrado/d.ventas)*100)):0;
-  var pctCartera=d.ventas>0?Math.round((d.cartera/d.ventas)*100):0;
+  var pctCob=Math.min(100,rptPct(d.cobrado,d.ventasIva));
+  var pctCartera=rptPct(d.cartera,d.ventasIva);
   function fmtD(s){
     if(!s)return'—';
     var p=s.split('-');
@@ -6693,7 +6712,7 @@ async function renderReporte(){
   var FLUIDO_COLORS={'Aire':'#185FA5','Diesel':'#854F0B','Diésel':'#854F0B','Gas LP':'#639922','Gas Natural':'#639922','Nitrógeno':'#534AB7','Proceso':'#0F6E56','Agua':'#3B6D11','Vapor':'#185FA5','Otro':'#888780','Sin especificar':'#888780'};
   var fluidos=Object.entries(d.fluidos).sort(function(a,b){return b[1]-a[1];});
   var clientes=Object.entries(d.porCliente).sort(function(a,b){return b[1].ventas-a[1].ventas;});
-  var cobranza=Object.entries(d.porCliente).sort(function(a,b){return(b[1].ventas-b[1].cobrado)-(a[1].ventas-a[1].cobrado);});
+  var cobranza=Object.entries(d.porCliente).sort(function(a,b){return(b[1].pendiente-a[1].pendiente)||(b[1].ventas-a[1].ventas);});
   var html='';
   html+='<div class="rpt-header-block">';
   html+='<div class="rpt-logo-block"><img src="logo.png" class="rpt-logo-img" alt="ALLTANSA" onerror="this.style.display=\'none\'">';
@@ -6703,8 +6722,8 @@ async function renderReporte(){
   html+='<div style="font-size:11px;color:var(--muted);font-style:italic;margin:-6px 0 10px 2px">"Ventas totales" es el valor de venta sin IVA de los pedidos registrados en el período. "Cobrado" es el dinero real recibido (ledger de abonos de Contabilidad, IVA incluido) y "Cartera pendiente" es el saldo real que aún deben los clientes (IVA incluido) — ambos son mediciones directas, independientes entre sí, no un complemento matemático de "Ventas".</div>';
   html+='<div class="rpt-kpis">';
   html+='<div class="rpt-kpi blue"><p class="rpt-kpi-label">Ventas totales</p><p class="rpt-kpi-val blue">'+fmtRpt(d.ventas)+'</p><p class="rpt-kpi-note">+ IVA</p></div>';
-  html+='<div class="rpt-kpi green"><p class="rpt-kpi-label">Cobrado</p><p class="rpt-kpi-val green">'+fmtRpt(d.cobrado)+'</p><p class="rpt-kpi-note">IVA incluido &middot; '+pctCob+'% de ventas</p></div>';
-  html+='<div class="rpt-kpi red"><p class="rpt-kpi-label">Cartera pendiente</p><p class="rpt-kpi-val red">'+fmtRpt(d.cartera)+'</p><p class="rpt-kpi-note">IVA incluido &middot; '+pctCartera+'% de ventas</p></div>';
+  html+='<div class="rpt-kpi green"><p class="rpt-kpi-label">Cobrado</p><p class="rpt-kpi-val green">'+fmtRpt(d.cobrado)+'</p><p class="rpt-kpi-note">IVA incluido &middot; '+pctCob+'% de ventas c/IVA</p></div>';
+  html+='<div class="rpt-kpi red"><p class="rpt-kpi-label">Cartera pendiente</p><p class="rpt-kpi-val red">'+fmtRpt(d.cartera)+'</p><p class="rpt-kpi-note">IVA incluido &middot; '+pctCartera+'% de ventas c/IVA</p></div>';
   html+='<div class="rpt-kpi navy"><p class="rpt-kpi-label">Pedidos</p><p class="rpt-kpi-val">'+d.total+'</p><p class="rpt-kpi-note">'+d.cerrados+' cerrados</p></div>';
   html+='<div class="rpt-kpi navy"><p class="rpt-kpi-label">Clientes</p><p class="rpt-kpi-val">'+d.clientes+'</p><p class="rpt-kpi-note">'+(d.total>0?(d.total/Math.max(1,d.clientes)).toFixed(1)+' ped/cliente':'—')+'</p></div>';
   html+='<div class="rpt-kpi amber"><p class="rpt-kpi-label">Ticket promedio</p><p class="rpt-kpi-val amber">'+(ticketProm>0?fmtRpt(ticketProm):'—')+'</p><p class="rpt-kpi-note">por pedido</p></div>';
@@ -6745,7 +6764,7 @@ async function renderReporte(){
     html+='<div class="rpt-sec">Desglose mensual del per&iacute;odo</div><div class="rpt-concentrado" style="margin-bottom:20px">';
     html+='<table class="rpt-mes-tbl"><thead><tr><th>Mes</th><th>Pedidos</th><th>Ventas</th><th>Cobrado</th><th>Cartera</th><th>% Cob.</th></tr></thead><tbody>';
     porMes.forEach(function(m){
-      var pct=m.ventas>0?Math.round((m.cobrado/m.ventas)*100):0;
+      var pct=rptPct(m.cobrado,m.ventasIva);
       html+='<tr><td>'+m.label+'</td><td>'+m.pedidos+'</td><td>'+fmtRpt(m.ventas)+'</td>';
       html+='<td style="color:#3B6D11">'+fmtRpt(m.cobrado)+'</td>';
       html+='<td style="color:'+(m.cartera>0?'#A32D2D':'#3B6D11')+'">'+(m.cartera>0?fmtRpt(m.cartera):'—')+'</td>';
@@ -6859,14 +6878,14 @@ async function renderReporte(){
   else{
     html+='<table class="rpt-tbl" style="font-size:11px"><thead><tr><th>Cliente</th><th class="r">Ventas</th><th class="r">Cobrado</th><th class="r">Pendiente</th><th class="r">% Cob.</th></tr></thead><tbody>';
     cobranza.forEach(function(e){
-      var pend=e[1].ventas-e[1].cobrado;
-      var pct=e[1].ventas>0?Math.round((e[1].cobrado/e[1].ventas)*100):0;
+      var pend=e[1].pendiente;
+      var pct=rptPct(e[1].cobrado,e[1].ventasIva);
       html+='<tr><td>'+e[0]+'</td><td class="r">'+fmtRpt(e[1].ventas)+'</td>';
       html+='<td class="r" style="color:#3B6D11">'+fmtRpt(e[1].cobrado)+'</td>';
       html+='<td class="r" style="color:'+(pend>0?'#A32D2D':'#3B6D11')+'">'+(pend>0?fmtRpt(pend):'—')+'</td>';
       html+='<td class="r" style="color:'+(pct>=100?'#3B6D11':pct>=50?'#185FA5':'#A32D2D')+';font-weight:700">'+pct+'%</td></tr>';
     });
-    html+='</tbody><tfoot><tr class="total"><td>Total</td><td class="r">'+fmtRpt(d.ventas)+'</td><td class="r" style="color:#3B6D11">'+fmtRpt(d.cobrado)+'</td><td class="r" style="color:#A32D2D">'+fmtRpt(d.cartera)+'</td><td class="r">'+pctCob+'%</td></tr></tfoot></table>';
+    html+='</tbody><tfoot><tr class="total"><td>Total</td><td class="r">'+fmtRpt(d.ventas)+'</td><td class="r" style="color:#3B6D11">'+fmtRpt(d.cobrado)+'</td><td class="r" style="color:#A32D2D">'+fmtRpt(d.pendienteClientes)+'</td><td class="r">'+pctCob+'%</td></tr></tfoot></table>';
   }
   html+='</div>';
   document.getElementById('rptBody').innerHTML='<div id="rptContent">'+html+'</div>';
@@ -6883,8 +6902,8 @@ async function exportarPDF(){
   const desdeD=parseFecha(desdeStr),hastaD=parseFecha(hastaStr);
   const d=calcReporte(pedidos,desdeD,hastaD);
   const porMes=calcPorMes(pedidos,desdeD,hastaD);
-  const pctCob=d.ventas>0?Math.min(100,Math.round((d.cobrado/d.ventas)*100)):0;
-  const pctCartera=d.ventas>0?Math.round((d.cartera/d.ventas)*100):0;
+  const pctCob=Math.min(100,rptPct(d.cobrado,d.ventasIva));
+  const pctCartera=rptPct(d.cartera,d.ventasIva);
   const prodPdf=calcProduccion(desdeD,hastaD);
   const modelosPdf=calcModelos(pedidos);
   const stkPdf=calcSTK(desdeD,hastaD);
@@ -6917,7 +6936,7 @@ async function exportarPDF(){
   doc.setDrawColor(27,42,74);doc.setLineWidth(0.5);doc.line(M,y,W-M,y);y+=8;
   doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(27,42,74);
   doc.text('INDICADORES DEL PERÍODO',M,y);y+=7;
-  const kpis=[['Ventas totales',fmtRpt(d.ventas),'+ IVA'],['Cobrado',fmtRpt(d.cobrado),'IVA incluido · '+pctCob+'% de ventas'],['Cartera pendiente',fmtRpt(d.cartera),'IVA incluido · '+pctCartera+'% de ventas'],['Pedidos',String(d.total),d.cerrados+' cerrados'],['Clientes',String(d.clientes),d.total>0?(d.total/Math.max(1,d.clientes)).toFixed(1)+' ped/cli':'—'],['Ticket promedio',d.total>0?fmtRpt(d.ventas/d.total):'—','por pedido']];
+  const kpis=[['Ventas totales',fmtRpt(d.ventas),'+ IVA'],['Cobrado',fmtRpt(d.cobrado),'IVA incluido · '+pctCob+'% de ventas c/IVA'],['Cartera pendiente',fmtRpt(d.cartera),'IVA incluido · '+pctCartera+'% de ventas c/IVA'],['Pedidos',String(d.total),d.cerrados+' cerrados'],['Clientes',String(d.clientes),d.total>0?(d.total/Math.max(1,d.clientes)).toFixed(1)+' ped/cli':'—'],['Ticket promedio',d.total>0?fmtRpt(d.ventas/d.total):'—','por pedido']];
   const kW=(W-M*2)/3;
   kpis.forEach(function(k,i){
     const col=i%3,row=Math.floor(i/3),kx=M+col*kW,ky=y+row*18;
@@ -6937,7 +6956,7 @@ async function exportarPDF(){
     y+=6;
     porMes.forEach(function(m,i){
       if(y>270){doc.addPage();y=M;}
-      const pct=m.ventas>0?Math.round((m.cobrado/m.ventas)*100):0;
+      const pct=rptPct(m.cobrado,m.ventasIva);
       if(i%2===0){doc.setFillColor(248,249,251);doc.rect(M,y,W-M*2,5.5,'F');}
       doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(27,42,74);
       doc.text(m.label,M+3,y+4);doc.text(String(m.pedidos),M+mColW*1.5,y+4,{align:'right'});doc.text(fmtRpt(m.ventas),M+mColW*2.8,y+4,{align:'right'});
@@ -7092,7 +7111,7 @@ async function exportarPDF(){
     y+=6;
     cobList.forEach(function(cl,i){
       if(y>270){doc.addPage();y=M;}
-      const v=cl[1],pend=v.ventas-v.cobrado,pct=v.ventas>0?Math.round((v.cobrado/v.ventas)*100):0;
+      const v=cl[1],pend=v.pendiente,pct=rptPct(v.cobrado,v.ventasIva);
       if(i%2===0){doc.setFillColor(248,249,251);doc.rect(M,y,W-M*2,5.5,'F');}
       doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(27,42,74);
       doc.text(cl[0].slice(0,28),M+3,y+4);doc.text(fmtRpt(v.ventas),M+colW*1.8,y+4,{align:'right'});
@@ -7103,7 +7122,7 @@ async function exportarPDF(){
     });
     doc.setFillColor(27,42,74);doc.rect(M,y,W-M*2,6,'F');
     doc.setFont('helvetica','bold');doc.setFontSize(7.5);doc.setTextColor(255,255,255);
-    doc.text('Total',M+3,y+4);doc.text(fmtRpt(d.ventas),M+colW*1.8,y+4,{align:'right'});doc.text(fmtRpt(d.cobrado),M+colW*2.9,y+4,{align:'right'});doc.text(fmtRpt(d.cartera),M+colW*4.0,y+4,{align:'right'});doc.text(pctCob+'%',M+(W-M*2)-3,y+4,{align:'right'});
+    doc.text('Total',M+3,y+4);doc.text(fmtRpt(d.ventas),M+colW*1.8,y+4,{align:'right'});doc.text(fmtRpt(d.cobrado),M+colW*2.9,y+4,{align:'right'});doc.text(fmtRpt(d.pendienteClientes),M+colW*4.0,y+4,{align:'right'});doc.text(pctCob+'%',M+(W-M*2)-3,y+4,{align:'right'});
   }
   const pages=doc.getNumberOfPages();
   for(let i=1;i<=pages;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(158,158,158);doc.text('ALLTANSA S.A. de C.V. · Reporte Ejecutivo · Confidencial',M,290);doc.text('Pág. '+i+' / '+pages,W-M,290,{align:'right'});}
@@ -7119,7 +7138,7 @@ function exportarExcel(){
   const desdeD=parseFecha(desdeStr),hastaD=parseFecha(hastaStr);
   const d=calcReporte(pedidos,desdeD,hastaD);
   const porMes=calcPorMes(pedidos,desdeD,hastaD);
-  const pctCob=d.ventas>0?Math.min(100,Math.round((d.cobrado/d.ventas)*100)):0;
+  const pctCob=Math.min(100,rptPct(d.cobrado,d.ventasIva));
   const wb=XLSX.utils.book_new();
   const wsKpis=XLSX.utils.aoa_to_sheet([['ALLTANSA S.A. de C.V. - Reporte Ejecutivo de Ventas'],['Período:',desdeStr+' al '+hastaStr],[''],['INDICADORES DEL PERÍODO'],['Ventas totales (+ IVA)',d.ventas],['Cobrado (IVA incluido)',d.cobrado],['Cartera pendiente (IVA incluido)',d.cartera],['% Cobranza',pctCob/100],['Pedidos registrados',d.total],['Clientes distintos',d.clientes],['Ticket promedio',d.total>0?Math.round(d.ventas/d.total):0]]);
   wsKpis['!cols']=[{wch:35},{wch:20}];
@@ -7144,11 +7163,11 @@ function exportarExcel(){
   const wsCli=XLSX.utils.aoa_to_sheet([['VENTAS POR CLIENTE'],['Período:',desdeStr+' al '+hastaStr],[''],['Cliente','Ventas (+ IVA)','% del total'],...clientes.map(function(e){return[e[0],e[1].ventas,e[1].ventas/d.ventas];}),['TOTAL',d.ventas,1]]);
   wsCli['!cols']=[{wch:35},{wch:22},{wch:15}];
   XLSX.utils.book_append_sheet(wb,wsCli,'Por cliente');
-  const wsCol=XLSX.utils.aoa_to_sheet([['ESTADO DE COBRANZA POR CLIENTE'],['Período:',desdeStr+' al '+hastaStr],[''],['Cliente','Ventas','Cobrado','Pendiente','% Cobrado'],...clientes.map(function(e){const pend=e[1].ventas-e[1].cobrado,pct=e[1].ventas>0?e[1].cobrado/e[1].ventas:0;return[e[0],e[1].ventas,e[1].cobrado,pend,pct];}),['TOTAL',d.ventas,d.cobrado,d.cartera,d.ventas>0?d.cobrado/d.ventas:0]]);
+  const wsCol=XLSX.utils.aoa_to_sheet([['ESTADO DE COBRANZA POR CLIENTE'],['Período:',desdeStr+' al '+hastaStr],[''],['Cliente','Ventas','Cobrado','Pendiente','% Cobrado'],...clientes.map(function(e){const pend=Math.round(e[1].pendiente*100)/100,pct=e[1].ventasIva>0?e[1].cobrado/e[1].ventasIva:0;return[e[0],e[1].ventas,e[1].cobrado,pend,pct];}),['TOTAL',d.ventas,d.cobrado,d.pendienteClientes,d.ventasIva>0?d.cobrado/d.ventasIva:0]]);
   wsCol['!cols']=[{wch:35},{wch:18},{wch:18},{wch:18},{wch:15}];
   XLSX.utils.book_append_sheet(wb,wsCol,'Cobranza');
   if(porMes.length>1){
-    const wsMes=XLSX.utils.aoa_to_sheet([['DESGLOSE MENSUAL DEL PERÍODO'],['Período:',desdeStr+' al '+hastaStr],[''],['Mes','Pedidos','Ventas','Cobrado','Cartera','% Cobrado'],...porMes.map(function(m){return[m.label,m.pedidos,m.ventas,m.cobrado,m.cartera,m.ventas>0?m.cobrado/m.ventas:0];}),['Total',d.total,d.ventas,d.cobrado,d.cartera,d.ventas>0?d.cobrado/d.ventas:0]]);
+    const wsMes=XLSX.utils.aoa_to_sheet([['DESGLOSE MENSUAL DEL PERÍODO'],['Período:',desdeStr+' al '+hastaStr],[''],['Mes','Pedidos','Ventas','Cobrado','Cartera','% Cobrado'],...porMes.map(function(m){return[m.label,m.pedidos,m.ventas,m.cobrado,m.cartera,m.ventasIva>0?m.cobrado/m.ventasIva:0];}),['Total',d.total,d.ventas,d.cobrado,d.cartera,d.ventasIva>0?d.cobrado/d.ventasIva:0]]);
     wsMes['!cols']=[{wch:14},{wch:10},{wch:18},{wch:18},{wch:18},{wch:14}];
     XLSX.utils.book_append_sheet(wb,wsMes,'Por mes');
   }
@@ -12095,7 +12114,7 @@ async function revertirSinFactura(oid) {
 // Cada vez que se suba un index.html nuevo, hay que subir también un
 // version.json con la llave "index" actualizada (sin tocar la de
 // "cotizaciones" si no cambió). (Ver instrucciones_activas.md — regla crítica.)
-const APP_VERSION = '2026-12-30-1700';
+const APP_VERSION = '2026-12-31-1000';
 
 let _versionCheckTimer = null;
 
