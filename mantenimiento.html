@@ -172,6 +172,7 @@ table.rtab tr.eq td:first-child{font-weight:600}
 table.rtab tr.det td{background:#F8F9FC;font-size:12px;padding:6px 12px}
 table.rtab tr.tot td{background:#EEF1F7;font-weight:700;border-top:2px solid var(--navy);position:sticky;bottom:0}
 table.rtab .desc{white-space:normal;max-width:360px;color:var(--text)}
+table.rtab .ident{font-size:11px;font-weight:400;color:var(--muted);margin:1px 0 0 12px}
 table.rtab tr.ar td{background:#EEF1F7;font-weight:700;cursor:pointer;border-top:1px solid #C9D1E3}
 table.rtab tr.ar:hover td{background:#E4E9F4}
 table.rtab tr.eq.sub td:first-child{padding-left:30px;font-weight:600}
@@ -664,6 +665,21 @@ function sumarMeses(fecha, meses){
 function perTxt(p){ p=String(p||''); return p ? 'cada '+p+' mes'+(p==='1'?'':'es') : ''; }
 function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
 function isDir(){ return CU && CU.area==='Dirección'; }
+// Identificación del equipo para distinguir equipos con el mismo nombre (dic 2026):
+// "EQ-012 · Kaeser SK-25 · S/N 4471" (omite lo que no esté capturado).
+function serieTxt(v){ v=String(v||'').trim(); return !v ? '' : (/^(s\/?n|n\/?s|no\.?\s*serie)\b/i.test(v) ? v : 'S/N '+v); }
+function eqIdent(eq, conSerie){
+  if(!eq) return '';
+  const mm=[eq.marca,eq.modelo].map(x=>String(x||'').trim()).filter(Boolean).join(' ');
+  return [eq.id, mm, conSerie!==false ? serieTxt(eq.num_serie) : ''].filter(Boolean).join(' · ');
+}
+// Nombre + lo mínimo para distinguirlo si otro equipo se llama igual
+function eqNombreUnico(eq){
+  if(!eq) return '';
+  const n=String(eq.nombre||'').trim(), k=n.toLowerCase();
+  if(!equipos.some(e=>e.id!==eq.id && String(e.nombre||'').trim().toLowerCase()===k)) return n;
+  return n+' ('+([eq.marca,eq.modelo].map(x=>String(x||'').trim()).filter(Boolean).join(' ')||eq.id)+')';
+}
 
 // Próximo preventivo de un equipo. Desde dic 2026 la programación vive en el
 // equipo (prev_modo='equipo'). Equipos que nunca se programaron así siguen con
@@ -878,7 +894,7 @@ function renderStats(){
 function renderAlertas(){
   const activos = equipos.filter(e=>e.estatus!=='Baja');
   const de = cls => activos.filter(e=>semaforo(e).cls===cls).sort((a,b)=>semaforo(a).dias-semaforo(b).dias);
-  const nom = e => { const p=proximaInfo(e); return esc(e.nombre)+(p?' — '+fd(p.fecha):''); };
+  const nom = e => { const p=proximaInfo(e); return esc(eqNombreUnico(e))+(p?' — '+fd(p.fecha):''); };
   const vencidos=de('r'), semana=de('o'), proximos=de('y');
   let html='';
   if(vencidos.length) html+=`<div class="alert-banner red">🔴 <strong>${vencidos.length} equipo${vencidos.length>1?'s':''} con preventivo vencido:</strong> ${vencidos.map(nom).join(', ')}<a onclick="setFiltroEstado('r')">Ver</a></div>`;
@@ -1053,7 +1069,7 @@ function openModalMant(equipoId, mantId){
   const sel=document.getElementById('mEquipo');
   sel.innerHTML='<option value="">Seleccionar equipo...</option>'+
     equipos.filter(e=>e.estatus!=='Baja').map(e=>
-      `<option value="${e.id}">${e.id} — ${e.nombre}</option>`
+      `<option value="${esc(e.id)}">${esc(e.id)} — ${esc(e.nombre)}${(e.marca||e.modelo)?' · '+esc([e.marca,e.modelo].filter(Boolean).join(' ')):''}${e.num_serie?' · '+esc(serieTxt(e.num_serie)):''}</option>`
     ).join('');
 
   if(equipoId) sel.value=equipoId;
@@ -1574,7 +1590,7 @@ function repDatos(){
   const grupos={};
   regs.forEach(m=>{
     const eq=eqPorId[m.equipo_id];
-    const g=grupos[m.equipo_id]||(grupos[m.equipo_id]={id:m.equipo_id, nombre:eq?eq.nombre:(m.equipo_nombre||m.equipo_id)+' (eliminado)', area:eq?eq.area||'':'', baja:eq?eq.estatus==='Baja':false, n:0, nPrev:0, nCorr:0, nOk:0, cf:0, csf:0, iva:0, total:0, totPrev:0, totCorr:0, ultimo:'', regs:[]});
+    const g=grupos[m.equipo_id]||(grupos[m.equipo_id]={id:m.equipo_id, nombre:eq?eq.nombre:(m.equipo_nombre||m.equipo_id)+' (eliminado)', ident:eq?eqIdent(eq):String(m.equipo_id||''), marca:eq?eq.marca||'':'', modelo:eq?eq.modelo||'':'', serie:eq?eq.num_serie||'':'', area:eq?eq.area||'':'', baja:eq?eq.estatus==='Baja':false, n:0, nPrev:0, nCorr:0, nOk:0, cf:0, csf:0, iva:0, total:0, totPrev:0, totCorr:0, ultimo:'', regs:[]});
     const c=costosDe(m);
     g.n++; if(m.tipo==='Correctivo'){g.nCorr++; g.totCorr+=c.total;} else {g.nPrev++; g.totPrev+=c.total;} if(m.resultado==='OK')g.nOk++;
     g.cf+=c.cf; g.csf+=c.csf; g.iva+=c.iva; g.total+=c.total;
@@ -1618,7 +1634,7 @@ function repPintar(){
   const cols=(x)=>`<td class="num">${fmMoney(x.cf)}</td><td class="num">${fmMoney(x.iva)}</td><td class="num">${fmMoney(x.csf)}</td><td class="num"><b>${fmMoney(x.total)}</b></td><td class="num">${fmMoney(x.totPrev)}</td><td class="num">${fmMoney(x.totCorr)}</td><td>${fd(x.ultimo)}</td>`;
   const filaEq=(g,sub)=>{
     const ab=!!REP.abiertos[g.id];
-    let r=`<tr class="eq${sub?' sub':''}" onclick="repToggle('${esc(g.id)}')"><td>${ab?'▾':'▸'} ${esc(g.nombre)}${g.baja?' <span class="badge" style="background:#F1F3F4;color:#5F6368">Baja</span>':''}</td><td>${sub?'':esc(g.area||'—')}</td>`+
+    let r=`<tr class="eq${sub?' sub':''}" onclick="repToggle('${esc(g.id)}')"><td>${ab?'▾':'▸'} ${esc(g.nombre)}${g.baja?' <span class="badge" style="background:#F1F3F4;color:#5F6368">Baja</span>':''}${g.ident?`<div class="ident">${esc(g.ident)}</div>`:''}</td><td>${sub?'':esc(g.area||'—')}</td>`+
       `<td class="num" title="${g.nPrev} preventivo(s), ${g.nCorr} correctivo(s)${g.nOk?', '+g.nOk+' OK':''}">${g.n}</td>`+cols(g)+'</tr>';
     if(ab){
       g.regs.forEach(m=>{const c=costosDe(m);
@@ -1659,18 +1675,18 @@ function repExcel(){
   D.areas.forEach(a=>resA.push([a.area,a.nEq,a.n,a.nPrev,a.nCorr,a.nOk,a.cf,a.iva,a.csf,a.total,a.totPrev,a.totCorr,a.ultimo]));
   resA.push(['TOTAL',D.filas.length,D.T.n,D.T.nPrev,D.T.nCorr,D.T.nOk,D.T.cf,D.T.iva,D.T.csf,D.T.total,D.T.totPrev,D.T.totCorr,'']);
   const res=[['Costos de mantenimiento por equipo — '+D.etiqueta+(D.area?' — Área: '+D.area:'')+(D.tipo!=='todos'?' — Solo '+D.tipo.toLowerCase():'')],[],
-    ['Equipo','Área','Mantenimientos','Preventivos','Correctivos','OK sin intervención','Con factura (sin IVA)','IVA 16%','Sin factura','Total pagado','Total preventivo','Total correctivo','Último']];
+    ['Equipo','ID','Marca','Modelo','No. serie','Área','Mantenimientos','Preventivos','Correctivos','OK sin intervención','Con factura (sin IVA)','IVA 16%','Sin factura','Total pagado','Total preventivo','Total correctivo','Último']];
   // En vista por área, la hoja de equipos va agrupada por área (mismo orden que en pantalla)
-  (REP.vista==='area' ? D.areas.flatMap(a=>a.equipos) : D.filas).forEach(g=>res.push([g.nombre,g.area,g.n,g.nPrev,g.nCorr,g.nOk,g.cf,g.iva,g.csf,g.total,g.totPrev,g.totCorr,g.ultimo]));
-  res.push(['TOTAL','',D.T.n,D.T.nPrev,D.T.nCorr,D.T.nOk,D.T.cf,D.T.iva,D.T.csf,D.T.total,D.T.totPrev,D.T.totCorr,'']);
-  const det=[['Equipo','Área','Fecha','Tipo','Resultado','Descripción','Proveedor','Técnico','Con factura (sin IVA)','IVA 16%','Sin factura','Total pagado','Autorizó']];
-  (REP.vista==='area' ? D.areas.flatMap(a=>a.equipos) : D.filas).forEach(g=>g.regs.slice().reverse().forEach(m=>{const c=costosDe(m);det.push([g.nombre,g.area,m.fecha,m.tipo,m.resultado==='OK'?'OK sin intervención':'',m.descripcion||'',m.proveedor||'',m.tecnico||'',c.cf,c.iva,c.csf,c.total,m.autorizado_por||'']);}));
+  (REP.vista==='area' ? D.areas.flatMap(a=>a.equipos) : D.filas).forEach(g=>res.push([g.nombre,g.id,g.marca,g.modelo,g.serie,g.area,g.n,g.nPrev,g.nCorr,g.nOk,g.cf,g.iva,g.csf,g.total,g.totPrev,g.totCorr,g.ultimo]));
+  res.push(['TOTAL','','','','','',D.T.n,D.T.nPrev,D.T.nCorr,D.T.nOk,D.T.cf,D.T.iva,D.T.csf,D.T.total,D.T.totPrev,D.T.totCorr,'']);
+  const det=[['Equipo','ID','Marca','Modelo','No. serie','Área','Fecha','Tipo','Resultado','Descripción','Proveedor','Técnico','Con factura (sin IVA)','IVA 16%','Sin factura','Total pagado','Autorizó']];
+  (REP.vista==='area' ? D.areas.flatMap(a=>a.equipos) : D.filas).forEach(g=>g.regs.slice().reverse().forEach(m=>{const c=costosDe(m);det.push([g.nombre,g.id,g.marca,g.modelo,g.serie,g.area,m.fecha,m.tipo,m.resultado==='OK'?'OK sin intervención':'',m.descripcion||'',m.proveedor||'',m.tecnico||'',c.cf,c.iva,c.csf,c.total,m.autorizado_por||'']);}));
   const wb=XLSX.utils.book_new();
   const ws1=XLSX.utils.aoa_to_sheet(res), ws2=XLSX.utils.aoa_to_sheet(det);
-  ws1['!cols']=[{wch:30},{wch:14},{wch:8},{wch:8},{wch:8},{wch:8},{wch:16},{wch:13},{wch:13},{wch:15},{wch:15},{wch:15},{wch:12}];
-  ws2['!cols']=[{wch:28},{wch:14},{wch:11},{wch:11},{wch:12},{wch:50},{wch:22},{wch:18},{wch:16},{wch:12},{wch:12},{wch:14},{wch:18}];
+  ws1['!cols']=[{wch:30},{wch:9},{wch:14},{wch:16},{wch:14},{wch:14},{wch:8},{wch:8},{wch:8},{wch:8},{wch:16},{wch:13},{wch:13},{wch:15},{wch:15},{wch:15},{wch:12}];
+  ws2['!cols']=[{wch:28},{wch:9},{wch:14},{wch:16},{wch:14},{wch:14},{wch:11},{wch:11},{wch:12},{wch:50},{wch:22},{wch:18},{wch:16},{wch:12},{wch:12},{wch:14},{wch:18}];
   const fmt=(ws,cols,r0)=>{const rg=XLSX.utils.decode_range(ws['!ref']);for(let r=r0;r<=rg.e.r;r++)cols.forEach(c=>{const a=XLSX.utils.encode_cell({r,c});if(ws[a]&&typeof ws[a].v==='number')ws[a].z='$#,##0.00';});};
-  fmt(ws1,[6,7,8,9,10,11],3); fmt(ws2,[8,9,10,11],1);
+  fmt(ws1,[10,11,12,13,14,15],3); fmt(ws2,[12,13,14,15],1);
   if(REP.vista==='area'){
     const wsA=XLSX.utils.aoa_to_sheet(resA);
     wsA['!cols']=[{wch:22},{wch:8},{wch:8},{wch:8},{wch:8},{wch:8},{wch:16},{wch:13},{wch:13},{wch:15},{wch:15},{wch:15},{wch:12}];
@@ -1700,7 +1716,7 @@ function repPDF(){
     D.areas.forEach(a=>{
       estilos[body.length]=true;
       body.push([a.area+'  ('+a.nEq+' equipo'+(a.nEq===1?'':'s')+')',a.n,fmMoney(a.cf),fmMoney(a.iva),fmMoney(a.csf),fmMoney(a.total),fmMoney(a.totPrev),fmMoney(a.totCorr),fd(a.ultimo)]);
-      a.equipos.forEach(g=>body.push(['      '+g.nombre+(g.baja?' (baja)':''),g.n,fmMoney(g.cf),fmMoney(g.iva),fmMoney(g.csf),fmMoney(g.total),fmMoney(g.totPrev),fmMoney(g.totCorr),fd(g.ultimo)]));
+      a.equipos.forEach(g=>body.push(['      '+g.nombre+(g.baja?' (baja)':'')+(g.ident?'\n      '+g.ident:''),g.n,fmMoney(g.cf),fmMoney(g.iva),fmMoney(g.csf),fmMoney(g.total),fmMoney(g.totPrev),fmMoney(g.totCorr),fd(g.ultimo)]));
     });
     doc.autoTable({startY:30, margin:{left:M,right:M},
       head:[['Área / equipo','Mant.','Con factura','IVA 16%','Sin factura','Total pagado','Preventivo','Correctivo','Último']], body,
@@ -1712,12 +1728,12 @@ function repPDF(){
   doc.autoTable({
     startY:30, margin:{left:M,right:M},
     head:[['Equipo','Área','Mant.','Con factura','IVA 16%','Sin factura','Total pagado','Preventivo','Correctivo','Último']],
-    body:D.filas.map(g=>[g.nombre,g.area||'—',g.n,fmMoney(g.cf),fmMoney(g.iva),fmMoney(g.csf),fmMoney(g.total),fmMoney(g.totPrev),fmMoney(g.totCorr),fd(g.ultimo)]),
+    body:D.filas.map(g=>[g.nombre+(g.baja?' (baja)':'')+(g.ident?'\n'+g.ident:''),g.area||'—',g.n,fmMoney(g.cf),fmMoney(g.iva),fmMoney(g.csf),fmMoney(g.total),fmMoney(g.totPrev),fmMoney(g.totCorr),fd(g.ultimo)]),
     foot:[['TOTAL','',D.T.n,fmMoney(D.T.cf),fmMoney(D.T.iva),fmMoney(D.T.csf),fmMoney(D.T.total),fmMoney(D.T.totPrev),fmMoney(D.T.totCorr),'']],
     styles:{fontSize:8,cellPadding:2.2}, headStyles:{fillColor:[27,42,74],fontSize:8}, footStyles:{fillColor:[238,241,247],textColor:[27,42,74],fontStyle:'bold'},
-    columnStyles:{2:{halign:'right'},3:{halign:'right'},4:{halign:'right'},5:{halign:'right'},6:{halign:'right',fontStyle:'bold'},7:{halign:'right'},8:{halign:'right'}}
+    columnStyles:{0:{cellWidth:62},2:{halign:'right'},3:{halign:'right'},4:{halign:'right'},5:{halign:'right'},6:{halign:'right',fontStyle:'bold'},7:{halign:'right'},8:{halign:'right'}}
   });
-  const det=[]; (REP.vista==='area' ? D.areas.flatMap(a=>a.equipos) : D.filas).forEach(g=>g.regs.slice().reverse().forEach(m=>{const c=costosDe(m);det.push([g.nombre,fd(m.fecha),m.resultado==='OK'?'OK sin interv.':m.tipo,(m.descripcion||'').slice(0,90),m.proveedor||'—',fmMoney(c.cf),fmMoney(c.iva),fmMoney(c.csf),fmMoney(c.total)]);}));
+  const det=[]; (REP.vista==='area' ? D.areas.flatMap(a=>a.equipos) : D.filas).forEach(g=>g.regs.slice().reverse().forEach(m=>{const c=costosDe(m);det.push([g.nombre+'\n'+g.id,fd(m.fecha),m.resultado==='OK'?'OK sin interv.':m.tipo,(m.descripcion||'').slice(0,90),m.proveedor||'—',fmMoney(c.cf),fmMoney(c.iva),fmMoney(c.csf),fmMoney(c.total)]);}));
   if(det.length){
     doc.addPage(); doc.setTextColor(27,42,74); doc.setFontSize(11); doc.setFont('helvetica','bold'); doc.text('Detalle de mantenimientos',M,14);
     doc.autoTable({startY:18, margin:{left:M,right:M},
